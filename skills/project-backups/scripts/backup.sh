@@ -122,10 +122,14 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
 
   # A git repo inside the project that is clean and fully pushed already has its
   # code on its own remote: skip it. One with local changes is copied, so nothing is lost.
-  dirty=()
+  dirty=(); repos=()
   while IFS= read -r g; do
     r="$(dirname "$g")"; rel="${r#"$path"/}"
-    [ -n "$(git -C "$r" remote 2>/dev/null)" ] || continue
+    remotes="$(git -C "$r" remote 2>/dev/null || true)"
+    [ -n "$remotes" ] || continue
+    name="$(grep -x origin <<< "$remotes" || head -n1 <<< "$remotes")"
+    # Never store a login: https://user:token@host/... becomes https://host/...
+    repos+=("$rel|$(git -C "$r" remote get-url "$name" 2>/dev/null | sed -E 's#://[^/@]*@#://#')")
     if [ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] || [ -n "$(git -C "$r" log --branches HEAD --not --remotes --oneline 2>/dev/null)" ] || [ -n "$(git -C "$r" stash list 2>/dev/null)" ]; then
       dirty+=("$rel"); continue
     fi
@@ -141,6 +145,12 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
     [ "$rc" -eq 23 ] && fail "Project '$slug': could not read some files (rsync 23). On macOS this usually means the scheduled job lacks access to ~/Desktop, ~/Documents or ~/Downloads."
     fail "Project '$slug': rsync failed with code $rc"
   fi
+  # Record every repo with a remote that is not in this backup, so restore can say how to get it back.
+  : > "$slug/repos.txt"
+  for line in ${repos[@]+"${repos[@]}"}; do
+    [ -e "$slug/project/${line%%|*}" ] || printf '%s\n' "$line" >> "$slug/repos.txt"
+  done
+  [ -s "$slug/repos.txt" ] || rm -f "$slug/repos.txt"
   # Report what actually happened: .backupignore or a default rule may have excluded it.
   for rel in ${dirty[@]+"${dirty[@]}"}; do
     if [ -e "$slug/project/$rel" ]; then

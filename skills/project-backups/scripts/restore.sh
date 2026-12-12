@@ -204,7 +204,7 @@ dest_for() {
   printf '%s' "$old"
 }
 
-SUMMARY=()
+SUMMARY=(); CLONES=()
 restore_one() {
   local slug="$1" src="$PB_DIR/$1" old dest enc memdst n tmp
   valid_slug "$slug" || die "Bad project name '$slug'"
@@ -245,6 +245,12 @@ restore_one() {
   if [ "$MODE" = "real" ] && [ "$dest" != "$old" ]; then
     tmp="$(mktemp)"
     awk -F'|' -v s="$slug" -v d="$dest" 'BEGIN{OFS="|"} $1==s{$2=d} {print}' "$PROJECTS" > "$tmp" && cat "$tmp" > "$PROJECTS"; rm -f "$tmp"
+  fi
+  # Code repos the backup skipped because they live on their own remote.
+  if [ -f "$src/repos.txt" ]; then
+    while IFS='|' read -r rel url || [ -n "$rel" ]; do
+      [ -n "$rel" ] && [ -n "$url" ] && CLONES+=("git clone $url \"$dest/$rel\"")
+    done < "$src/repos.txt"
   fi
   SUMMARY+=("$slug -> $dest")
 }
@@ -320,6 +326,10 @@ step "Final checklist"
 n_secrets="$(grep -c ' = $' "$SECRETS_FILE" || true)"
 n_entries="$(grep -c ' | .* =' "$SECRETS_FILE" || true)"
 for s in "${SUMMARY[@]}"; do say "    restored: $s"; done
+if [ "${#CLONES[@]}" -gt 0 ]; then
+  say "    code repos not in the backup (they live on their own remote); get them back with:"
+  for c in "${CLONES[@]}"; do say "      $c"; done
+fi
 if [ "$n_secrets" -gt 0 ]; then
   say "    SECRETS: $n_secrets value(s) to fill in: $SECRETS_FILE"
   say "    then run: bash \"$PB_TOOLS/restore.sh\" --apply-secrets"

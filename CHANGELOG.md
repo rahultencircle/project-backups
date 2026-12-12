@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.11] - 2026-12-13
+
+- The backup records every code repo inside a project that it left out (skipped because it is on its own remote, or excluded), with its remote URL, in `<project>/repos.txt`. Any login in the URL is removed first. Restore prints the `git clone` command for each one in its final checklist.
+
 ## [0.1.10] - 2026-12-13
 
 - Backup and restore now share one function for dropping allowed findings, so they can never disagree about what is allowed.

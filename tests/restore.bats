@@ -57,6 +57,15 @@ new_mac() {
   [ -f "$HOME/restore-test/sample-project/notes/marked.md" ]
 }
 
+@test "restore prints how to get back the code repos the backup skipped" {
+  new_mac
+  printf 'sites/shop|https://example.invalid/shop.git\n' > "$PB_DIR/sample-project/repos.txt"
+  git -C "$PB_DIR" add -A; git -C "$PB_DIR" commit -qm "repos list"
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"git clone https://example.invalid/shop.git \"$HOME/restore-test/sample-project/sites/shop\""* ]] || false
+}
+
 @test "list shows projects with their last backup time" {
   new_mac
   run bash "$PB_DIR/_tools/restore.sh" --list

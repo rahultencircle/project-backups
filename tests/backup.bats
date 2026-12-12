@@ -228,6 +228,7 @@ setup() { common_setup; }
   mk_repo sites/dirty remote; echo change >> "$PROJ/sites/dirty/index.php"
   mk_repo sites/local
   mk_repo sites/ignored remote; echo change >> "$PROJ/sites/ignored/index.php"
+  git -C "$PROJ/sites/clean [x]" remote set-url origin "https://someone:tok3n-value@example.invalid/clean.git"
   printf '/sites/ignored/\n' >> "$PROJ/.backupignore"
   mk_repo sites/stashed remote; echo wip >> "$PROJ/sites/stashed/index.php"; git -C "$PROJ/sites/stashed" stash -q
   mk_repo sites/detached remote; git -C "$PROJ/sites/detached" checkout -q --detach
@@ -245,6 +246,10 @@ setup() { common_setup; }
   [ -f "$d/sites/stashed/index.php" ]
   [ -f "$d/sites/detached/index.php" ]
   [ ! -e "$d/sites/ignored" ]
+  # Repos not in the backup are listed with their remote, never with a login in the URL.
+  grep -qxF 'sites/clean [x]|https://example.invalid/clean.git' "$d/../repos.txt"
+  grep -q '^sites/ignored|' "$d/../repos.txt"
+  run grep -q 'sites/dirty\|sites/local\|tok3n' "$d/../repos.txt"; [ "$status" -eq 1 ]
 }
 
 @test "KEEP_BACKUPS keeps only the last N backups, with their dates, and an old clone follows" {
