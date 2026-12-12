@@ -317,7 +317,8 @@ if git rev-parse -q --verify HEAD >/dev/null; then
         done
         if git push -q --force-with-lease="main:$old" "$REMOTE_URL" "$new:main" 2>/dev/null; then
           git reset -q --soft "$new"
-          git reflog expire --expire=now --all && git gc -q --prune=now
+          # The newest backup is already on GitHub: a failed cleanup must not mark the run failed.
+          { git reflog expire --expire=now --all && git gc -q --prune=now; } || warn "Trimmed, but could not clean up the local copy; it stays larger until the next trim."
           say "Kept the last $KEEP backups; older ones were deleted."
         else
           warn "Could not trim the history on GitHub (is main protected?). Every backup is kept for now."

@@ -2,7 +2,7 @@
 # Install or change the daily backup time (macOS LaunchAgent), or remove it.
 #   schedule.sh --time HH:MM
 #   schedule.sh --remove
-#   schedule.sh --keep <N|all>   keep only the last N backups (older ones are deleted for good)
+#   schedule.sh --keep <N|all>   keep only the last N backups (older ones can't be restored)
 # Any other LaunchAgent that runs this same backup.sh (for example one from an
 # earlier install under a different label) is switched off and retired, so only
 # one job ever runs.
@@ -59,7 +59,7 @@ if [ "$KEEP_SET" = "1" ]; then
     ''|*[!0-9]*|0*) die "--keep must be a whole number of 1 or more, or all" ;;
   esac
   set_cfg KEEP_BACKUPS "$KEEP"
-  if [ -n "$KEEP" ]; then say "From the next backup on, only the last $KEEP backups are kept. Older ones are deleted, on GitHub too, and cannot be recovered."
+  if [ -n "$KEEP" ]; then say "From the next backup on, only the last $KEEP backups are kept. Older ones are removed from the history, on GitHub too, and can't be restored."
   else say "Every backup is kept."; fi
   [ -n "$TIME" ] || exit 0
 fi

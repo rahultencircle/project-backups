@@ -1,6 +1,6 @@
 ---
 name: project-backups
-description: Daily backup of your Claude Code setup on macOS (project folders, CLAUDE.md, per-project memory, agents, skills, commands, hooks, scheduled tasks, redacted settings and MCP servers) to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac. Use when the user asks to set up backups, add this project to backups, back up now, check backup status, change the backup time, stop backups, or restore their backups or a project on a new or second computer.
+description: Daily backup of your Claude Code setup on macOS (project folders, CLAUDE.md, per-project memory, agents, skills, commands, hooks, scheduled tasks, redacted settings and MCP servers) to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac. Use when the user asks to set up backups, add this project to backups, back up now, check backup status, change the backup time, keep only the last N backups, stop backups, or restore their backups or a project on a new or second computer.
 license: MIT
 compatibility: macOS with Homebrew (Apple Silicon or Intel). Uses git, jq, rsync 3, gitleaks and gh; the scripts say what to install.
 ---
@@ -62,7 +62,7 @@ Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting
 
 - **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error.
 - **Change the time**: the same time card as setup, then `bash ~/claude-backups/_tools/schedule.sh --time <HH:MM>`.
-- **Keep only the last N backups** ("keep the last 30 backups"): card **"Keep only the last <N> backups? Older backups are deleted for good, on GitHub too."** Options: `Keep every backup (Recommended)`, `Keep the last <N>`. Only on the second, run `bash ~/claude-backups/_tools/schedule.sh --keep <N>`. To undo for future backups: `--keep all`.
+- **Keep only the last N backups** ("keep the last 30 backups"): card **"Keep only the last <N> backups? Older backups are removed from the history, on GitHub too, and can't be restored."** Options: `Keep every backup (Recommended)`, `Keep the last <N>`. Only on the second, run `bash ~/claude-backups/_tools/schedule.sh --keep <N>`. To undo for future backups: `--keep all`.
 - **Stop backups on this Mac**: confirm with a card (`Keep backing up (Recommended)`, `Stop`), then `bash ~/claude-backups/_tools/uninstall.sh`. The repo and its history stay.
 - **Remove a project**: `bash ~/claude-backups/_tools/register.sh --remove <slug>`.
 - **"make this Mac the one that backs up"**: restore step 8.

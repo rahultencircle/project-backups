@@ -255,6 +255,8 @@ setup() { common_setup; }
   run bash "$PB_DIR/_tools/schedule.sh" --keep 0
   [ "$status" -ne 0 ]
   bash "$PB_DIR/_tools/schedule.sh" --keep 2 >/dev/null
+  run bash "$PB_DIR/_tools/status.sh"
+  [[ "$output" == *$'Keeping:      last 2 backups\n'* ]] || false
   for i in 3 4; do printf "%${i}s" v > "$PROJ/notes/n.md"; sleep 1; bash "$PB_DIR/_tools/backup.sh" >/dev/null; done
   want_tree="$(git --git-dir="$REMOTE" rev-parse 'main^{tree}')"
   want_date="$(git --git-dir="$REMOTE" log -1 --format=%cd --date=raw main)"

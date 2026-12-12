@@ -4,7 +4,7 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 ## [Unreleased]
 
-- New option to keep only the last N backups: `schedule.sh --keep N` (or say "keep the last N backups"). Off by default, so every backup is kept. When set, older backups are deleted after the newest one is safely on GitHub, the kept ones keep their original dates, and a refused trim (for example a protected branch) keeps everything and does not fail the backup.
+- New option to keep only the last N backups: `schedule.sh --keep N` (or say "keep the last N backups"). Off by default, so every backup is kept. When set, older backups are removed from the history after the newest one is safely on GitHub, the kept ones keep their original dates, and a refused trim (for example a protected branch) keeps everything and does not fail the backup.
 - A copy of the backup repo made before a trim follows the trimmed history instead of failing.
 - `/backup-status` shows how many backups are kept.
 
