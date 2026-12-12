@@ -25,6 +25,8 @@ if [ -z "$SCHEDULE_TIME" ]; then
 else
   say "Schedule:     daily at $SCHEDULE_TIME"
 fi
+keep="$(cfg KEEP_BACKUPS)"
+say "Keeping:      ${keep:+last $keep backups}${keep:-every backup}"
 if [ -n "$SCHEDULE_TIME" ] && have_launchctl; then
   if launchctl print "gui/$(id -u)/$PB_LABEL" >/dev/null 2>&1; then say "Job loaded:   yes ($PB_LABEL)"; else say "Job loaded:   NO"; rc=2; fi
 fi

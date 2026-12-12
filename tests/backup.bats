@@ -247,6 +247,53 @@ setup() { common_setup; }
   [ ! -e "$d/sites/ignored" ]
 }
 
+@test "KEEP_BACKUPS keeps only the last N backups, with their dates, and an old clone follows" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  for i in 1 2; do printf "%${i}s" v > "$PROJ/notes/n.md"; bash "$PB_DIR/_tools/backup.sh" >/dev/null; done
+  [ "$(git --git-dir="$REMOTE" rev-list --count main)" -eq 2 ]   # unset: every backup is kept
+  cp -R "$PB_DIR" "$BATS_TEST_TMPDIR/old-clone"
+  run bash "$PB_DIR/_tools/schedule.sh" --keep 0
+  [ "$status" -ne 0 ]
+  bash "$PB_DIR/_tools/schedule.sh" --keep 2 >/dev/null
+  for i in 3 4; do printf "%${i}s" v > "$PROJ/notes/n.md"; sleep 1; bash "$PB_DIR/_tools/backup.sh" >/dev/null; done
+  want_tree="$(git --git-dir="$REMOTE" rev-parse 'main^{tree}')"
+  want_date="$(git --git-dir="$REMOTE" log -1 --format=%cd --date=raw main)"
+  echo v5 > "$PROJ/notes/n.md"; sleep 1
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  [ "$(git --git-dir="$REMOTE" rev-list --count main)" -eq 2 ]
+  [ "$(git --git-dir="$REMOTE" rev-parse 'main~1^{tree}')" = "$want_tree" ]             # the kept older backup has the same files
+  [ "$(git --git-dir="$REMOTE" log -1 --format=%cd --date=raw main~1)" = "$want_date" ]   # and its original date
+  [ "$(git -C "$(remote_checkout)" show HEAD:sample-project/project/notes/n.md)" = "v5" ]
+  [ "$(git -C "$PB_DIR" rev-list --count HEAD)" -eq 2 ]                                # local copy trimmed too
+  # Re-running setup (the update card) keeps the setting.
+  run_setup >/dev/null; grep -q '^KEEP_BACKUPS=2$' "$PB_DIR/_tools/config"
+  # A clone made before trimming follows the new history instead of failing.
+  rm -rf "$PB_DIR"; mv "$BATS_TEST_TMPDIR/old-clone" "$PB_DIR"
+  sed_i 's/^KEEP_BACKUPS=.*/KEEP_BACKUPS=2/' "$PB_DIR/_tools/config"
+  echo v6 > "$PROJ/notes/n.md"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"history on GitHub was trimmed"* ]] || false
+  [ "$(git --git-dir="$REMOTE" rev-list --count main)" -eq 2 ]
+  [ "$(git -C "$(remote_checkout)" show HEAD:sample-project/project/notes/n.md)" = "v6" ]
+}
+
+@test "a refused history trim keeps every backup and the backup still succeeds" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  git --git-dir="$REMOTE" config receive.denyNonFastForwards true   # like a protected branch
+  bash "$PB_DIR/_tools/schedule.sh" --keep 1 >/dev/null
+  echo changed > "$PROJ/notes/today.md"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Could not trim"* ]] || false
+  [ "$(git --git-dir="$REMOTE" rev-list --count main)" -eq 2 ]
+  [ "$(git -C "$PB_DIR" rev-parse HEAD)" = "$(git --git-dir="$REMOTE" rev-parse main)" ]   # local copy not rewritten
+  echo again > "$PROJ/notes/today.md"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+}
+
 @test "a home folder copied to new hardware is refused" {
   export PB_HW_ID=old-mac-hardware
   run_setup; bash "$PB_DIR/_tools/backup.sh" >/dev/null

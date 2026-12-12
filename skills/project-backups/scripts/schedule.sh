@@ -2,6 +2,7 @@
 # Install or change the daily backup time (macOS LaunchAgent), or remove it.
 #   schedule.sh --time HH:MM
 #   schedule.sh --remove
+#   schedule.sh --keep <N|all>   keep only the last N backups (older ones are deleted for good)
 # Any other LaunchAgent that runs this same backup.sh (for example one from an
 # earlier install under a different label) is switched off and retired, so only
 # one job ever runs.
@@ -11,12 +12,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-TIME=""; REMOVE=0
+TIME=""; REMOVE=0; KEEP=""; KEEP_SET=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --time) TIME="${2:-}"; shift 2 ;;
     --remove) REMOVE=1; shift ;;
-    -h|--help) sed -n '2,7p' "$0"; exit 0 ;;
+    --keep) KEEP="${2:-}"; KEEP_SET=1; shift 2 ;;
+    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
 done
@@ -46,9 +48,20 @@ if [ "$REMOVE" = "1" ]; then
   unload "$PB_LABEL"
   rm -f "$PLIST"
   # An empty time means backups are off: status stops warning and no update re-enables them.
-  if [ -f "$PB_CONFIG" ]; then tmp="$(mktemp)"; grep -v '^SCHEDULE_TIME=' "$PB_CONFIG" > "$tmp" || true; printf 'SCHEDULE_TIME=\n' >> "$tmp"; mv "$tmp" "$PB_CONFIG"; fi
+  [ ! -f "$PB_CONFIG" ] || set_cfg SCHEDULE_TIME ""
   say "Daily backup schedule removed."
   exit 0
+fi
+
+if [ "$KEEP_SET" = "1" ]; then
+  case "$KEEP" in
+    all) KEEP="" ;;
+    ''|*[!0-9]*|0*) die "--keep must be a whole number of 1 or more, or all" ;;
+  esac
+  set_cfg KEEP_BACKUPS "$KEEP"
+  if [ -n "$KEEP" ]; then say "From the next backup on, only the last $KEEP backups are kept. Older ones are deleted, on GitHub too, and cannot be recovered."
+  else say "Every backup is kept."; fi
+  [ -n "$TIME" ] || exit 0
 fi
 
 valid_time "$TIME" || die "--time must be HH:MM in 24-hour time"
@@ -70,11 +83,7 @@ sed -e "s|{{LABEL}}|$(xml "$PB_LABEL")|g" \
     "$TEMPLATES/launchagent.plist" > "$PLIST.tmp"
 mv "$PLIST.tmp" "$PLIST"
 
-# Record the time in config.
-tmp="$(mktemp)"
-grep -v '^SCHEDULE_TIME=' "$PB_CONFIG" > "$tmp" || true
-printf 'SCHEDULE_TIME=%s\n' "$TIME" >> "$tmp"
-mv "$tmp" "$PB_CONFIG"
+set_cfg SCHEDULE_TIME "$TIME"
 
 if have_launchctl; then
   plutil -lint "$PLIST" >/dev/null || die "Generated plist is invalid: $PLIST"

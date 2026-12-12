@@ -111,6 +111,8 @@ Everything is plain bash, readable in `skills/project-backups/scripts/`.
 
 **Why not Time Machine or iCloud?** Time Machine needs a disk and restores whole machines. iCloud syncs secrets and transcripts along with everything else. This keeps a small, readable, secret-free history you can restore one project at a time.
 
+**Does it keep every backup?** Yes, by default. Each backup is a git commit that stores only what changed, and every one stays restorable. To keep only the last N, say "keep the last 30 backups" or run `bash ~/claude-backups/_tools/schedule.sh --keep 30` (`--keep all` turns it off). Older backups are then deleted for good, on GitHub too. GitHub may take a while to show the smaller size.
+
 **Does my Mac need to be on?** On or asleep at the backup time. If it was off, the backup runs at next login.
 
 **Can my team use it?** Yes. Each person sets it up with their own GitHub account and gets their own private repo. For client work, consider an organization account so backups stay with the business.

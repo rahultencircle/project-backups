@@ -40,7 +40,7 @@ if [ -n "$REMOVE" ]; then
   grep -q "^$REMOVE|" "$PROJECTS" || die "No project '$REMOVE' registered."
   tmp="$(mktemp)"; grep -v "^$REMOVE|" "$PROJECTS" > "$tmp" || true; mv "$tmp" "$PROJECTS"
   rm -rf "${PB_DIR:?}/$REMOVE"
-  say "Removed '$REMOVE' from backups. Its old copies stay in git history; the next backup removes the current copy."
+  say "Removed '$REMOVE' from backups. Its old copies stay in git history (unless only the last few backups are kept); the next backup removes the current copy."
   exit 0
 fi
 

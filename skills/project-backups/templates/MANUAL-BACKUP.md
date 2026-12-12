@@ -12,3 +12,5 @@ Check the result:
 - or `cat ~/claude-backups/_tools/last-success.txt ~/claude-backups/_tools/last-error.txt`
 
 Change the daily time: `bash ~/claude-backups/_tools/schedule.sh --time 21:30`
+
+Keep only the last 30 backups (older ones are deleted for good, on GitHub too): `bash ~/claude-backups/_tools/schedule.sh --keep 30`. Keep every backup again: `--keep all`.

@@ -36,6 +36,14 @@ cfg() {
   done < "$PB_CONFIG"
 }
 
+# Set KEY=value in the config file, replacing any earlier value.
+set_cfg() {
+  local tmp; tmp="$(mktemp)"
+  grep -v "^$1=" "$PB_CONFIG" > "$tmp" || true
+  printf '%s=%s\n' "$1" "$2" >> "$tmp"
+  mv "$tmp" "$PB_CONFIG"
+}
+
 load_config() {
   [ -f "$PB_CONFIG" ] || die "No config at $PB_CONFIG. Run setup first."
   GITHUB_USER="$(cfg GITHUB_USER)"

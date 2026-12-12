@@ -80,6 +80,13 @@ remote_guard
 
 CURRENT_STEP="pull"
 if [ -n "$(git ls-remote --heads "$REMOTE_URL" main 2>/dev/null || true)" ]; then
+  # Trimmed history on GitHub shares no commit with an older clone: follow it. The files
+  # here are rebuilt from the projects below, so nothing in them is lost.
+  git fetch -q "$REMOTE_URL" main
+  if git rev-parse -q --verify HEAD >/dev/null && ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+    git reset -q FETCH_HEAD
+    warn "The backup history on GitHub was trimmed; this copy now follows it."
+  fi
   if ! git pull -q --rebase --autostash "$REMOTE_URL" main; then
     git rebase --abort 2>/dev/null || true
     fail "git pull --rebase failed. Nothing pushed."
@@ -287,6 +294,36 @@ if git rev-parse -q --verify HEAD >/dev/null; then
     [ "$tries" -ge 3 ] && fail "git push failed 3 times. The commit is saved locally and will be pushed next run."
     git pull -q --rebase --autostash "$REMOTE_URL" main || { git rebase --abort 2>/dev/null || true; fail "pull --rebase failed before retrying push."; }
   done
+
+  # ---- Keep only the last KEEP_BACKUPS backups (off unless set) ----
+  # Runs only after the newest backup is safely on GitHub. Every commit is a full
+  # snapshot, so the newest N are rebuilt as a new chain with their original dates.
+  KEEP="$(cfg KEEP_BACKUPS)"
+  case "$KEEP" in
+    ''|all) ;;
+    *[!0-9]*|0*) warn "KEEP_BACKUPS='$KEEP' is not a whole number of 1 or more; keeping every backup." ;;
+    *)
+      if [ "$(git rev-list --count HEAD)" -gt "$KEEP" ]; then
+        CURRENT_STEP="trim history"
+        old="$(git rev-parse HEAD)"; new=""
+        for c in $(git rev-list --reverse --max-count="$KEEP" HEAD); do
+          parent=(); [ -z "$new" ] || parent=(-p "$new")
+          new="$(git log -1 --format=%B "$c" | \
+            GIT_AUTHOR_NAME="$(git log -1 --format=%an "$c")" GIT_AUTHOR_EMAIL="$(git log -1 --format=%ae "$c")" \
+            GIT_AUTHOR_DATE="$(git log -1 --format=%ad --date=raw "$c")" \
+            GIT_COMMITTER_NAME="$(git log -1 --format=%cn "$c")" GIT_COMMITTER_EMAIL="$(git log -1 --format=%ce "$c")" \
+            GIT_COMMITTER_DATE="$(git log -1 --format=%cd --date=raw "$c")" \
+            git commit-tree "$c^{tree}" ${parent[@]+"${parent[@]}"} -F -)"
+        done
+        if git push -q --force-with-lease="main:$old" "$REMOTE_URL" "$new:main" 2>/dev/null; then
+          git reset -q --soft "$new"
+          git reflog expire --expire=now --all && git gc -q --prune=now
+          say "Kept the last $KEEP backups; older ones were deleted."
+        else
+          warn "Could not trim the history on GitHub (is main protected?). Every backup is kept for now."
+        fi
+      fi ;;
+  esac
 fi
 
 CURRENT_STEP="finish"

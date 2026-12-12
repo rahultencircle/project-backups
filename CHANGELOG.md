@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+- New option to keep only the last N backups: `schedule.sh --keep N` (or say "keep the last N backups"). Off by default, so every backup is kept. When set, older backups are deleted after the newest one is safely on GitHub, the kept ones keep their original dates, and a refused trim (for example a protected branch) keeps everything and does not fail the backup.
+- A copy of the backup repo made before a trim follows the trimmed history instead of failing.
+- `/backup-status` shows how many backups are kept.
+
 ## [0.1.6] - 2026-12-12
 
 - A git repo inside a project that has uncommitted, unpushed or stashed work, but is excluded by `.backupignore` or a default rule, is now reported as "excluded, so that work is in no backup". Before, the warning wrongly said it was copied.

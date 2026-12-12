@@ -62,6 +62,7 @@ Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting
 
 - **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error.
 - **Change the time**: the same time card as setup, then `bash ~/claude-backups/_tools/schedule.sh --time <HH:MM>`.
+- **Keep only the last N backups** ("keep the last 30 backups"): card **"Keep only the last <N> backups? Older backups are deleted for good, on GitHub too."** Options: `Keep every backup (Recommended)`, `Keep the last <N>`. Only on the second, run `bash ~/claude-backups/_tools/schedule.sh --keep <N>`. To undo for future backups: `--keep all`.
 - **Stop backups on this Mac**: confirm with a card (`Keep backing up (Recommended)`, `Stop`), then `bash ~/claude-backups/_tools/uninstall.sh`. The repo and its history stay.
 - **Remove a project**: `bash ~/claude-backups/_tools/register.sh --remove <slug>`.
 - **"make this Mac the one that backs up"**: restore step 8.

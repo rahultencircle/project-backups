@@ -216,7 +216,7 @@ if [ "$SCRIPT_DIR" != "$PB_TOOLS" ]; then
   cp "$TEMPLATES"/* "$PB_TOOLS/templates/"
 fi
 
-prev_max="$(cfg MAX_FILE_SIZE)"
+prev_max="$(cfg MAX_FILE_SIZE)"; prev_keep="$(cfg KEEP_BACKUPS)"
 {
   printf 'GITHUB_USER=%s\n' "$GITHUB_USER"
   printf 'REPO_NAME=%s\n' "$REPO_NAME"
@@ -224,6 +224,7 @@ prev_max="$(cfg MAX_FILE_SIZE)"
   printf 'BREW_PREFIX=%s\n' "$BREW_PREFIX"
   if [ "$NO_SCHEDULE" = "1" ]; then printf 'SCHEDULE_TIME=\n'; else printf 'SCHEDULE_TIME=%s\n' "$SCHEDULE_TIME"; fi
   printf 'MAX_FILE_SIZE=%s\n' "${prev_max:-20m}"
+  printf 'KEEP_BACKUPS=%s\n' "$prev_keep"
   printf 'VERSION=%s\n' "$PB_VERSION"
 } > "$PB_CONFIG"
 touch "$PB_TOOLS/projects.txt"
