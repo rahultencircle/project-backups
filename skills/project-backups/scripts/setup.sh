@@ -85,17 +85,14 @@ else
   case "$out" in
     *"Hi $GITHUB_USER/$REPO_NAME!"*) say "Existing deploy key works; skipping GitHub account steps." ;;
     *)
-      # gh is used only here, with a token for this one account, so whichever
-      # account is active for your other work is left alone.
-      command -v gh >/dev/null 2>&1 || need_action "Install the GitHub CLI: brew install gh"
-      T="$(gh auth token --user "$GITHUB_USER" 2>/dev/null || true)"
-      [ -n "$T" ] || need_action "Sign in to GitHub as $GITHUB_USER: run 'gh auth login' (choose GitHub.com, HTTPS). If another account was active, switch back afterwards with 'gh auth switch'. Then run setup again."
+      # gh is used only here, to create the repo and add the deploy key.
+      require_gh_account "$GITHUB_USER"
 
-      if ! GH_TOKEN="$T" gh repo view "$GITHUB_USER/$REPO_NAME" >/dev/null 2>&1; then
+      if ! gh repo view "$GITHUB_USER/$REPO_NAME" >/dev/null 2>&1; then
         say "Creating private repo $GITHUB_USER/$REPO_NAME ..."
-        GH_TOKEN="$T" gh repo create "$GITHUB_USER/$REPO_NAME" --private --description "Private backup of my Claude Code setup (project-backups)" >/dev/null
+        gh repo create "$GITHUB_USER/$REPO_NAME" --private --description "Private backup of my Claude Code setup (project-backups)" >/dev/null
       fi
-      vis="$(GH_TOKEN="$T" gh repo view "$GITHUB_USER/$REPO_NAME" --json visibility -q .visibility)"
+      vis="$(gh repo view "$GITHUB_USER/$REPO_NAME" --json visibility -q .visibility)"
       [ "$vis" = "PRIVATE" ] || die "$GITHUB_USER/$REPO_NAME is $vis, not PRIVATE. Stopping."
 
       mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
@@ -118,14 +115,13 @@ else
       fi
 
       pub="$(cut -d' ' -f1,2 "$KEY.pub")"
-      if ! grep -qxF "$pub" <<< "$(GH_TOKEN="$T" gh api "repos/$GITHUB_USER/$REPO_NAME/keys" --jq '.[].key' 2>/dev/null || true)"; then
-        if ! GH_TOKEN="$T" gh repo deploy-key add "$KEY.pub" --repo "$GITHUB_USER/$REPO_NAME" --allow-write \
+      if ! grep -qxF "$pub" <<< "$(gh api "repos/$GITHUB_USER/$REPO_NAME/keys" --jq '.[].key' 2>/dev/null || true)"; then
+        if ! gh repo deploy-key add "$KEY.pub" --repo "$GITHUB_USER/$REPO_NAME" --allow-write \
              --title "claude-backups $(hostname -s 2>/dev/null || hostname)" >/dev/null 2>&1; then
           need_action "Add this public key at https://github.com/$GITHUB_USER/$REPO_NAME/settings/keys with 'Allow write access' ticked, then run setup again:
 $(cat "$KEY.pub")"
         fi
       fi
-      unset T
 
       out="$(ssh_test)"; verify_host_key
       case "$out" in

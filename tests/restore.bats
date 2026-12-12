@@ -33,6 +33,28 @@ new_mac() {
   [[ "$output" == *"--clone"* ]]
 }
 
+@test "--clone uses the active gh account and stops if it is another one" {
+  export HOME="$BATS_TEST_TMPDIR/bare"; mkdir -p "$HOME/.local/bin"
+  export PB_DIR="$HOME/claude-backups" PB_LOCAL_STATE="$HOME/.config/project-backups"
+  # Stand-in gh: reports $FAKE_GH_LOGIN as the active account and clones the local "GitHub" repo.
+  cat > "$HOME/.local/bin/gh" <<EOF
+#!/bin/sh
+case "\$1 \$2" in
+  "api user") echo "\$FAKE_GH_LOGIN" ;;
+  "repo clone") git clone -q "$REMOTE" "\$4" ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod +x "$HOME/.local/bin/gh"
+  FAKE_GH_LOGIN=someone-else run bash "$SCRIPTS/restore.sh" --clone test-user --list
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"active account is 'someone-else'"* ]]
+  [ ! -d "$PB_DIR" ]
+  FAKE_GH_LOGIN=Test-User run bash "$SCRIPTS/restore.sh" --clone test-user --list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sample-project |"* ]]
+}
+
 @test "test-mode restore: files, memory at the right path, secrets file, never pushes" {
   h1="$(remote_head)"
   new_mac

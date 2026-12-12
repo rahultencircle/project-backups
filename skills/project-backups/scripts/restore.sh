@@ -118,11 +118,9 @@ fi
 if [ ! -d "$PB_DIR/.git" ]; then
   [ -n "$CLONE_USER" ] || need_action "The backup isn't on this computer yet. Re-run with --clone <github-username>."
   valid_github_user "$CLONE_USER" || die "Bad GitHub username"
-  command -v gh >/dev/null 2>&1 || need_action "Install the GitHub CLI first: brew install gh"
-  gh auth token --user "$CLONE_USER" >/dev/null 2>&1 \
-    || need_action "Sign in to GitHub as $CLONE_USER. In Terminal run:  gh auth login --hostname github.com --git-protocol https --web   then come back."
+  require_gh_account "$CLONE_USER"
   say "Downloading your backup ..."
-  GH_TOKEN="$(gh auth token --user "$CLONE_USER")" gh repo clone "$CLONE_USER/claude-backups" "$PB_DIR" -- -q
+  gh repo clone "$CLONE_USER/claude-backups" "$PB_DIR" -- -q
 fi
 BREW_PREFIX="$(cfg BREW_PREFIX)"
 if is_macos && [ -z "$BREW_PREFIX" ]; then BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"; fi

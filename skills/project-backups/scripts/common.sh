@@ -124,6 +124,17 @@ hardware_id() {
 # A random ID kept in the home folder, plus the hardware UUID. Migration Assistant
 # and Time Machine copy the home folder to new hardware; the hardware part then
 # differs, so the copy is not mistaken for the computer that owns the backups.
+# The GitHub CLI must be signed in with this account as the active one. The scripts
+# never read or pass a token; gh uses its own sign-in. Exit 3 tells the person what to run.
+require_gh_account() {
+  local want="$1" active
+  command -v gh >/dev/null 2>&1 || need_action "Install the GitHub CLI first: brew install gh"
+  active="$(gh api user -q .login 2>/dev/null || true)"
+  if [ "$(printf '%s' "$active" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$want" | tr '[:upper:]' '[:lower:]')" ]; then
+    need_action "The GitHub CLI's active account is '${active:-none}', not $want. In Terminal run: gh auth login --hostname github.com --git-protocol https --web   (or, if $want is already signed in: gh auth switch --user $want). Then run this again. You can switch back afterwards."
+  fi
+}
+
 machine_id() {
   local hw
   mkdir -p "$PB_LOCAL_STATE"
