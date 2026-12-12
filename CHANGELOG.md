@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
+
+## [0.1.0] - unreleased
+
+First public version.
+
+- Daily backup on macOS of project folders, per-project Claude memory, global Claude Code setup (CLAUDE.md, agents, skills, commands, hooks, output styles, scheduled tasks, keybindings, plugin list) and redacted settings and MCP servers, to a private GitHub repo.
+- Setup asks for the GitHub account and backup time (default 8 PM), creates the private repo and a deploy key for that repo only.
+- Secret handling: file excludes, JSON redaction, a gitleaks scan before every commit, and a public-repo check before every push.
+- One computer backs up at a time; a second Mac is refused until it takes over.
+- Guided restore with choice cards: test or real, all or some projects, global setup, plugins and Brewfile. Missing secrets are collected in one file and applied in one step.
+- Upgrade in place from a hand-built `~/claude-backups` install: repo, history, key and project list kept, old scheduled job retired.
+- End-to-end tests with bats, and a side-by-side comparison script.

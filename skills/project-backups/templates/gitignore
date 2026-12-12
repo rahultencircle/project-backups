@@ -1,0 +1,6 @@
+# project-backups: local state that never goes to GitHub
+.lock/
+_tools/*.log
+_tools/last-*.txt
+_tools/gitleaks-report.json
+.DS_Store

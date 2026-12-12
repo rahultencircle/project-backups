@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Show backup health. Exit 0 healthy, 2 stale (no success in 2 days) or last run failed, 1 not set up.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+. "$SCRIPT_DIR/common.sh"
+load_config
+set_path
+
+rc=0
+now="$(date +%s)"
+say "Backup repo:  $REMOTE_URL"
+say "Schedule:     daily at ${SCHEDULE_TIME:-not set}"
+if is_macos && command -v launchctl >/dev/null 2>&1; then
+  if launchctl print "gui/$(id -u)/$PB_LABEL" >/dev/null 2>&1; then say "Job loaded:   yes ($PB_LABEL)"; else say "Job loaded:   NO"; rc=2; fi
+fi
+
+if [ -f "$PB_TOOLS/last-success.txt" ]; then
+  line="$(head -n1 "$PB_TOOLS/last-success.txt")"
+  ts="${line%%|*}"
+  case "$ts" in ''|*[!0-9]*)   # older format: use the file's modification time
+    ts="$(stat -f %m "$PB_TOOLS/last-success.txt" 2>/dev/null || stat -c %Y "$PB_TOOLS/last-success.txt")" ;;
+  esac
+  age_h=$(( (now - ts) / 3600 ))
+  say "Last success: $line (${age_h}h ago)"
+  if [ "$age_h" -ge 48 ]; then say "STALE: no successful backup in over 2 days."; rc=2; fi
+else
+  say "Last success: never"; rc=2
+fi
+
+if [ -s "$PB_TOOLS/last-error.txt" ]; then
+  say "Last error:"; sed 's/^/  /' "$PB_TOOLS/last-error.txt"; rc=2
+fi
+
+if [ -f "$PB_TOOLS/machine.txt" ]; then
+  owner="$(cut -d'|' -f1 "$PB_TOOLS/machine.txt")"
+  if [ "$owner" = "$(machine_id)" ]; then say "This computer: owns the backups"; else say "This computer: NOT the owner ($(cut -d'|' -f2 "$PB_TOOLS/machine.txt") is)"; fi
+fi
+
+say "Projects:"
+while IFS='|' read -r slug path || [ -n "${slug:-}" ]; do
+  [ -n "${slug:-}" ] || continue
+  case "$slug" in \#*) continue ;; esac
+  mem="no memory folder"
+  [ -d "$HOME/.claude/projects/$(encode_path "$path")/memory" ] && mem="memory found"
+  exists="ok"; [ -d "$path" ] || { exists="FOLDER MISSING"; rc=2; }
+  say "  $slug  $path  ($exists, $mem)"
+done < "$PB_TOOLS/projects.txt"
+exit "$rc"

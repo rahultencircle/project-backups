@@ -1,0 +1,225 @@
+#!/usr/bin/env bats
+# End-to-end tests with a fake HOME and a local bare repo standing in for GitHub.
+
+load helpers
+
+setup() { common_setup; }
+
+@test "setup rejects a bad username or time" {
+  run bash "$SCRIPTS/setup.sh" --user "bad user" --time 20:00 --local-remote "$REMOTE" --no-schedule
+  [ "$status" -eq 1 ]
+  run bash "$SCRIPTS/setup.sh" --user ok --time 25:00 --local-remote "$REMOTE" --no-schedule
+  [ "$status" -eq 1 ]
+}
+
+@test "setup refuses a local remote unless explicitly allowed" {
+  PB_ALLOW_LOCAL_REMOTE=0 run run_setup
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"tests only"* ]]
+}
+
+@test "setup installs tools, config, docs and owner" {
+  run run_setup
+  [ "$status" -eq 0 ]
+  [ -x "$PB_DIR/_tools/backup.sh" ]
+  grep -q '^SCHEDULE_TIME=21:30$' "$PB_DIR/_tools/config"
+  grep -q "^REMOTE_URL=$REMOTE$" "$PB_DIR/_tools/config"
+  [ -f "$PB_DIR/RESTORE.md" ] && grep -q 'test-user/claude-backups' "$PB_DIR/RESTORE.md"
+  [ -f "$PB_DIR/MANUAL-BACKUP.md" ]
+  [ -s "$PB_DIR/_tools/machine.txt" ]
+  # Re-running is harmless.
+  run run_setup
+  [ "$status" -eq 0 ]
+}
+
+@test "backup pushes project files, memory and global setup, without secrets" {
+  run_setup
+  run bash "$PB_DIR/_tools/register.sh" --path "$PROJ"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"look like secrets"* ]]
+  run bash "$PB_DIR/_tools/backup.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  d="$(remote_checkout)"
+  s="$d/sample-project"
+  [ -f "$s/project/CLAUDE.md" ]
+  [ -f "$s/project/notes/today.md" ]
+  [ -f "$s/project/RESUME.md" ] && [ -f "$s/project/SECRETS.md" ]
+  [ ! -e "$s/project/.env" ]
+  [ ! -e "$s/project/.git" ]
+  [ ! -e "$s/project/node_modules" ]
+  [ ! -e "$s/project/.mcp.json" ]
+  [ -f "$s/memory/MEMORY.md" ]
+  [ -z "$(find "$d" -name '*.jsonl')" ]
+  # Redaction keeps structure and names, drops values.
+  [ "$(jq -r '.mcpServers.wp.env.WP_PASSWORD' "$s/mcp-project.json")" = "REDACTED" ]
+  [ "$(jq -r '.mcpServers.wp.args[2]' "$s/mcp-project.json")" = "REDACTED" ]
+  [ "$(jq -r '.mcpServers.wp.args[1]' "$s/mcp-project.json")" = "wp-mcp" ]
+  [ "$(jq -r '.mcpServers.docs.url' "$s/mcp-project.json")" = "REDACTED" ]
+  [ "$(jq -r '.mcpServers.docs.headers.Authorization' "$s/mcp-project.json")" = "REDACTED" ]
+  [ "$(jq -r '.env.STRIPE_KEY' "$s/claude-settings.json")" = "REDACTED" ]
+  [ "$(jq -r '.permissions.allow[0]' "$s/claude-settings.json")" = "Bash(npm test)" ]
+  [ "$(jq -r '.local.args[1]' "$s/mcp-local.json")" = "REDACTED" ]
+  [ "$(jq -r '.local.args[0]' "$s/mcp-local.json")" = "--api-key" ]
+  grep -q "path=$PROJ" "$s/meta.txt"
+  # Global setup
+  [ -f "$d/_global/CLAUDE.md" ]
+  [ -f "$d/_global/agents/reviewer.md" ]
+  [ -f "$d/_global/scheduled-tasks/daily-update/SKILL.md" ]
+  [ -f "$d/_global/skills/demo/SKILL.md" ]
+  [ -f "$d/_global/hook-scripts/bin/hook.sh" ]
+  [ "$(jq -r '.env.OPENAI_API_KEY' "$d/_global/settings.json")" = "REDACTED" ]
+  [ "$(jq -r '.github.env.GITHUB_TOKEN' "$d/_global/mcp-user.json")" = "REDACTED" ]
+  [ ! -e "$d/.claude.json" ]
+  [ -z "$(grep -rl "oauthAccount" "$d")" ]
+  # No secret value anywhere in what was pushed, history included.
+  [ -z "$(grep -rlF "$FAKE_GH_TOKEN" "$d")" ]
+  [ -z "$(grep -rlF "hunter2-real-pass" "$d")" ]
+  [ "$(git -C "$d" log -p | grep -cF "$FAKE_GH_TOKEN")" -eq 0 ]
+  # Local state stays local.
+  [ ! -e "$d/_tools/last-success.txt" ]
+  [ -s "$PB_DIR/_tools/last-success.txt" ]
+}
+
+@test "second backup with no changes makes no commit" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh"
+  h1="$(remote_head)"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"No changes"* ]]
+  [ "$(remote_head)" = "$h1" ]
+}
+
+@test ".backupignore excludes extra files" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  printf 'private\n' > "$PROJ/notes/private.md"
+  printf 'notes/private.md\n' > "$PROJ/.backupignore"
+  bash "$PB_DIR/_tools/backup.sh"
+  d="$(remote_checkout)"
+  [ ! -e "$d/sample-project/project/notes/private.md" ]
+  [ -f "$d/sample-project/project/notes/today.md" ]
+}
+
+@test "secret scan blocks the commit, then the next clean run succeeds" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh"
+  h1="$(remote_head)"
+  printf 'aws_access_key_id = %s\naws_secret_access_key = wJalrXUtnFEMI/K7MDENG/bPxRfiCYzEXAMPLEKEY\n' "$FAKE_AWS_KEY" > "$PROJ/notes/oops.txt"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  [ "$(remote_head)" = "$h1" ]
+  grep -q 'notes/oops.txt' "$PB_DIR/_tools/last-error.txt"
+  [ "$(grep -cF "$FAKE_AWS_KEY" "$PB_DIR/_tools/last-error.txt")" -eq 0 ]
+  # Nothing left staged or committed locally.
+  [ -z "$(git -C "$PB_DIR" diff --cached --name-only)" ]
+  [ "$(git -C "$PB_DIR" rev-parse HEAD)" = "$h1" ]
+  rm "$PROJ/notes/oops.txt"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [ ! -e "$PB_DIR/_tools/last-error.txt" ]
+}
+
+@test "allow-finding lets a confirmed false positive through" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  printf 'token = "%s"\n' "$FAKE_GH_TOKEN" > "$PROJ/notes/example.md"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  fp="$(grep -o 'fingerprint=[^ ]*' "$PB_DIR/_tools/last-error.txt" | head -n1 | cut -d= -f2-)"
+  [ -n "$fp" ]
+  run bash "$PB_DIR/_tools/allow-finding.sh" "$fp"
+  [ "$status" -eq 0 ]
+  run bash "$PB_DIR/_tools/backup.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  run bash "$PB_DIR/_tools/allow-finding.sh" 'not a fingerprint; rm -rf /'
+  [ "$status" -eq 1 ]
+}
+
+@test "a lock left by a dead process is cleared; a live one blocks" {
+  run_setup
+  mkdir "$PB_DIR/.lock"; echo 999999 > "$PB_DIR/.lock/pid"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [ ! -d "$PB_DIR/.lock" ]
+  sleep 30 & live=$!
+  mkdir "$PB_DIR/.lock"; echo "$live" > "$PB_DIR/.lock/pid"
+  run bash "$PB_DIR/_tools/backup.sh"
+  kill "$live" 2>/dev/null || true
+  [ "$status" -eq 1 ]
+  grep -q 'still running' "$PB_DIR/_tools/last-error.txt"
+  rm -rf "$PB_DIR/.lock"
+}
+
+@test "every run starts clean after a broken previous run" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh"
+  # Leave junk behind: staged file, half-made rebase, modified tracked file.
+  printf 'x\n' > "$PB_DIR/stray.txt"; git -C "$PB_DIR" add stray.txt
+  mkdir -p "$PB_DIR/.git/rebase-merge"
+  printf 'edited\n' >> "$PB_DIR/RESTORE.md"
+  # Someone else's commit on the remote, so a pull with local changes is needed.
+  other="$BATS_TEST_TMPDIR/other"; git clone -q "$REMOTE" "$other"
+  printf 'n\n' > "$other/NOTE.md"; git -C "$other" add NOTE.md; git -C "$other" commit -qm note; git -C "$other" push -q origin HEAD:main
+  printf 'more\n' >> "$PROJ/notes/today.md"
+  run bash "$PB_DIR/_tools/backup.sh"
+  echo "$output"; cat "$PB_DIR/_tools/last-error.txt" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [ ! -d "$PB_DIR/.git/rebase-merge" ]
+  d="$(remote_checkout)"
+  [ -f "$d/NOTE.md" ]
+  grep -q more "$d/sample-project/project/notes/today.md"
+}
+
+@test "remote guard refuses a changed origin or a pushurl" {
+  run_setup
+  git -C "$PB_DIR" remote set-url origin "$BATS_TEST_TMPDIR/elsewhere.git"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q 'expected' "$PB_DIR/_tools/last-error.txt"
+  git -C "$PB_DIR" remote set-url origin "$REMOTE"
+  git -C "$PB_DIR" config remote.origin.pushurl "$BATS_TEST_TMPDIR/elsewhere.git"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q 'pushurl' "$PB_DIR/_tools/last-error.txt"
+}
+
+@test "a missing project folder fails loudly and pushes nothing" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh"; h1="$(remote_head)"
+  mv "$PROJ" "$PROJ.moved"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q 'folder not found' "$PB_DIR/_tools/last-error.txt"
+  [ "$(remote_head)" = "$h1" ]
+}
+
+@test "only one computer may back up into the repo" {
+  run_setup; bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  # Pretend to be a second computer.
+  export PB_LOCAL_STATE="$HOME/.config/other-computer"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q 'another computer' "$PB_DIR/_tools/last-error.txt"
+  run run_setup
+  [ "$status" -eq 3 ]
+  run run_setup --take-over
+  [ "$status" -eq 0 ]
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+}
+
+@test "extra global paths are copied and JSON in them redacted" {
+  run_setup
+  mkdir -p "$HOME/.claude/scheduled"
+  printf '{"name":"daily","prompt":"summarise","token":"abc123"}\n' > "$HOME/.claude/scheduled/daily.json"
+  run bash "$PB_DIR/_tools/register.sh" --global-path "$HOME/.claude/scheduled"
+  [ "$status" -eq 0 ]
+  run bash "$PB_DIR/_tools/register.sh" --global-path "$HOME/.ssh"
+  [ "$status" -eq 1 ]
+  bash "$PB_DIR/_tools/backup.sh"
+  d="$(remote_checkout)"
+  f="$d/_global/extra/.claude/scheduled/daily.json"
+  [ "$(jq -r .prompt "$f")" = "summarise" ]
+  [ "$(jq -r .token "$f")" = "REDACTED" ]
+}

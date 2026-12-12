@@ -1,0 +1,313 @@
+#!/usr/bin/env bash
+# Guided restore. Does every step in order and only stops for things a person
+# must do. Never pushes, never touches deploy keys, never overwrites files.
+#
+#   restore.sh --list                                  projects in the backup
+#   restore.sh --mode test|real (--all | --project <slug> [--project <slug>...])
+#              [--global] [--install-plugins] [--brew] [--to <folder>] [--clone <github-user>]
+#   restore.sh --apply-secrets                         after filling the secrets file
+#
+# test: restores into ~/restore-test/<slug>/ (safe on any computer; the old one keeps backing up)
+# real: restores to the original paths (adjusted to this Mac's home folder) on your new main computer
+# --global: also your user-level setup: CLAUDE.md, agents, skills, commands, hooks,
+#           settings (merged, yours kept), user MCP servers
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+. "$SCRIPT_DIR/common.sh"
+# Claude Code and Homebrew tools may not be on PATH in every shell.
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+MODE=""; ALL=0; TO=""; GLOBAL=0; PLUGINS=0; BREWB=0; CLONE_USER=""; LIST=0; APPLY=0
+SLUGS=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --mode) MODE="${2:-}"; shift 2 ;;
+    --project) SLUGS+=("${2:-}"); shift 2 ;;
+    --all) ALL=1; shift ;;
+    --to) TO="${2:-}"; shift 2 ;;
+    --global) GLOBAL=1; shift ;;
+    --install-plugins) PLUGINS=1; shift ;;
+    --brew) BREWB=1; shift ;;
+    --clone) CLONE_USER="${2:-}"; shift 2 ;;
+    --list) LIST=1; shift ;;
+    --apply-secrets) APPLY=1; shift ;;
+    --repo) PB_DIR="${2:-}"; PB_TOOLS="$PB_DIR/_tools"; PB_CONFIG="$PB_TOOLS/config"; shift 2 ;;
+    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    *) die "Unknown option: $1" ;;
+  esac
+done
+
+STATE="$PB_LOCAL_STATE/restore"
+SECRETS_FILE="$HOME/claude-restore-secrets.txt"
+mkdir -p "$STATE"
+
+# ---------------------------------------------------------------------------
+# Secrets: every REDACTED value goes into one plain text file the person fills
+# in (never in chat). --apply-secrets puts the values where they belong.
+# Line format:  <target> | <json path> = <value>
+#   target is a JSON file path, or mcp-local:<project folder>, or mcp-user
+# ---------------------------------------------------------------------------
+add_secret_lines() {  # <json file> <target label>
+  local f="$1" target="$2" p
+  [ -f "$f" ] || return 0
+  jq -r 'paths(type == "string" and . == "REDACTED") | map(tostring) | join(".")' "$f" 2>/dev/null \
+    | while IFS= read -r p; do printf '%s | %s = \n' "$target" "$p"; done >> "$SECRETS_FILE"
+}
+
+# Add MCP servers with `claude mcp add-json`. Servers still holding REDACTED
+# values wait in $STATE until --apply-secrets.
+add_mcp_servers() {  # <servers json file> <scope local|user> <project dir or "">
+  local f="$1" scope="$2" dir="$3" name json
+  [ -f "$f" ] || return 0
+  while IFS= read -r name; do
+    json="$(jq -c --arg n "$name" '.[$n]' "$f")"
+    case "$json" in *'"REDACTED"'*) say "    MCP server '$name' waits for its secrets"; continue ;; esac
+    if command -v claude >/dev/null 2>&1; then
+      if ( cd "${dir:-$HOME}" && claude mcp add-json --scope "$scope" "$name" "$json" >/dev/null 2>&1 ); then
+        say "    MCP server '$name' added ($scope)"
+      else
+        say "    MCP server '$name': could not add automatically (maybe it already exists)"
+      fi
+    else
+      say "    MCP server '$name': run in ${dir:-~}: claude mcp add-json --scope $scope $name '$json'"
+    fi
+  done < <(jq -r 'keys[]' "$f" 2>/dev/null)
+}
+
+if [ "$APPLY" = "1" ]; then
+  [ -f "$SECRETS_FILE" ] || die "No secrets file at $SECRETS_FILE (nothing to apply)."
+  command -v jq >/dev/null 2>&1 || die "jq is required"
+  filled=0; empty=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in ''|\#*) continue ;; esac
+    case "$line" in *' | '*' ='*) ;; *) continue ;; esac
+    target="${line%% | *}"; rest="${line#* | }"; jpath="${rest%% =*}"; value="${rest#* =}"; value="${value# }"
+    if [ -z "$value" ]; then empty=$((empty + 1)); continue; fi
+    case "$target" in
+      mcp-local:*) file="$STATE/mcp-local-$(encode_path "${target#mcp-local:}").json" ;;
+      mcp-user) file="$STATE/mcp-user.json" ;;
+      *) file="$target" ;;
+    esac
+    [ -f "$file" ] || { warn "Target not found for: $target"; continue; }
+    tmp="$(mktemp)"
+    jq --arg p "$jpath" --arg v "$value" 'setpath($p | split(".") | map(if test("^[0-9]+$") then tonumber else . end); $v)' "$file" > "$tmp"
+    cat "$tmp" > "$file"; rm -f "$tmp"
+    filled=$((filled + 1))
+  done < "$SECRETS_FILE"
+  say "Filled $filled value(s); $empty left empty."
+  for f in "$STATE"/mcp-local-*.json; do
+    [ -e "$f" ] || continue
+    add_mcp_servers "$f" local "$(cat "${f%.json}.dir")"
+  done
+  if [ -f "$STATE/mcp-user.json" ]; then add_mcp_servers "$STATE/mcp-user.json" user ""; fi
+  if [ "$empty" -eq 0 ]; then
+    rm -f "$SECRETS_FILE" "$STATE"/mcp-*.json "$STATE"/*.dir
+    say "All secrets applied. The secrets file and its working copies were deleted."
+  else
+    say "Fill the empty lines in $SECRETS_FILE and run --apply-secrets again, or leave them for later."
+  fi
+  exit 0
+fi
+
+# ---- Get the backup repo ----
+if [ ! -d "$PB_DIR/.git" ]; then
+  [ -n "$CLONE_USER" ] || need_action "The backup isn't on this computer yet. Re-run with --clone <github-username>."
+  valid_github_user "$CLONE_USER" || die "Bad GitHub username"
+  command -v gh >/dev/null 2>&1 || need_action "Install the GitHub CLI first: brew install gh"
+  gh auth token --user "$CLONE_USER" >/dev/null 2>&1 \
+    || need_action "Sign in to GitHub as $CLONE_USER. In Terminal run:  gh auth login --hostname github.com --git-protocol https --web   then come back."
+  say "Downloading your backup ..."
+  GH_TOKEN="$(gh auth token --user "$CLONE_USER")" gh repo clone "$CLONE_USER/claude-backups" "$PB_DIR" -- -q
+fi
+BREW_PREFIX="$(cfg BREW_PREFIX)"
+if is_macos && [ -z "$BREW_PREFIX" ]; then BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"; fi
+set_path
+command -v jq >/dev/null 2>&1 || need_action "Install tools first: brew install jq rsync gh"
+require_rsync
+PROJECTS="$PB_TOOLS/projects.txt"
+[ -f "$PROJECTS" ] || die "No projects.txt in the backup."
+
+project_lines() { grep -v '^#' "$PROJECTS" | sed '/^$/d' || true; }
+
+if [ "$LIST" = "1" ]; then
+  say "project | original folder | last backed up"
+  project_lines | while IFS='|' read -r slug path; do
+    when="$(git -C "$PB_DIR" log -1 --format=%cd --date=format:'%Y-%m-%d %H:%M' -- "$slug" 2>/dev/null || true)"
+    say "$slug | $path | ${when:-never}"
+  done
+  exit 0
+fi
+
+case "$MODE" in test|real) ;; *) die "--mode must be test or real" ;; esac
+if [ "$ALL" = "1" ]; then
+  SLUGS=()
+  while IFS='|' read -r s _; do SLUGS+=("$s"); done < <(project_lines)
+fi
+[ "${#SLUGS[@]}" -gt 0 ] || die "Pick projects with --project <slug> or --all. See --list."
+[ -z "$TO" ] || [ "${#SLUGS[@]}" -eq 1 ] || die "--to works with one project only"
+
+STEPS=$(( ${#SLUGS[@]} + GLOBAL + PLUGINS + BREWB + 1 ))
+STEP=0
+step() { STEP=$((STEP + 1)); say "[$STEP/$STEPS] $*"; }
+
+# Keep the secrets file (and pending MCP servers) from an earlier restore run;
+# new lines are added below the old ones.
+if [ ! -f "$SECRETS_FILE" ]; then
+rm -f "$STATE"/mcp-*.json "$STATE"/*.dir
+{
+  printf '# Fill in each value after the "=" sign, save this file, then tell Claude "secrets filled".\n'
+  printf '# Get the values from your password manager. Never paste them into the chat.\n'
+  printf '# Lines you leave empty are skipped; you can fill them later.\n'
+  printf '# A line ending in .args.N is one whole command-line argument: type it as it was, for example --token=abc123.\n\n'
+} > "$SECRETS_FILE"
+fi
+chmod 600 "$SECRETS_FILE"
+
+# Where a project goes on this Mac. A different username is handled automatically.
+dest_for() {
+  local slug="$1" old="$2"
+  if [ -n "$TO" ]; then printf '%s' "$TO"; return; fi
+  if [ "$MODE" = "test" ]; then printf '%s' "$HOME/restore-test/$slug"; return; fi
+  case "$old" in
+    /Users/*/*|/home/*/*)
+      if [ ! -d "$(dirname "$old")" ] && [ "${old#"$HOME"/}" = "$old" ]; then
+        printf '%s/%s' "$HOME" "$(printf '%s' "$old" | cut -d/ -f4-)"; return
+      fi ;;
+  esac
+  printf '%s' "$old"
+}
+
+SUMMARY=()
+restore_one() {
+  local slug="$1" src="$PB_DIR/$1" old dest enc memdst n tmp
+  valid_slug "$slug" || die "Bad project name '$slug'"
+  [ -d "$src/project" ] || die "No backup for '$slug'. See --list."
+  old="$(sed -n 's/^path=//p' "$src/meta.txt" 2>/dev/null)"; old="${old%%$'\n'*}"
+  dest="$(dest_for "$slug" "$old")"
+  step "Restoring '$slug' to $dest"
+  case "$dest" in /*) ;; *) die "Destination must be an absolute path" ;; esac
+  if [ -d "$dest" ] && [ -n "$(ls -A "$dest" 2>/dev/null)" ]; then
+    die "$dest is not empty. Restore never overwrites. Choose another folder (--to) or empty it first."
+  fi
+  mkdir -p "$dest"
+  "$RSYNC" -a "$src/project/" "$dest/"
+  say "    files copied"
+
+  enc="$(encode_path "$dest")"
+  memdst="$HOME/.claude/projects/$enc/memory"
+  if [ -d "$src/memory" ]; then
+    mkdir -p "$memdst"
+    "$RSYNC" -a --ignore-existing "$src/memory/" "$memdst/"
+    say "    Claude Code memory placed where Claude will find it"
+  fi
+
+  if [ -f "$src/mcp-project.json" ] && [ ! -e "$dest/.mcp.json" ]; then
+    cp "$src/mcp-project.json" "$dest/.mcp.json"; add_secret_lines "$dest/.mcp.json" "$dest/.mcp.json"
+  fi
+  for n in settings settings.local; do
+    if [ -f "$src/claude-$n.json" ] && [ ! -e "$dest/.claude/$n.json" ]; then
+      mkdir -p "$dest/.claude"; cp "$src/claude-$n.json" "$dest/.claude/$n.json"
+      add_secret_lines "$dest/.claude/$n.json" "$dest/.claude/$n.json"
+    fi
+  done
+  if [ -f "$src/mcp-local.json" ]; then
+    cp "$src/mcp-local.json" "$STATE/mcp-local-$enc.json"; printf '%s' "$dest" > "$STATE/mcp-local-$enc.dir"
+    add_secret_lines "$STATE/mcp-local-$enc.json" "mcp-local:$dest"
+    add_mcp_servers "$STATE/mcp-local-$enc.json" local "$dest"
+  fi
+  if [ "$MODE" = "real" ] && [ "$dest" != "$old" ]; then
+    tmp="$(mktemp)"
+    awk -F'|' -v s="$slug" -v d="$dest" 'BEGIN{OFS="|"} $1==s{$2=d} {print}' "$PROJECTS" > "$tmp" && cat "$tmp" > "$PROJECTS"; rm -f "$tmp"
+  fi
+  SUMMARY+=("$slug -> $dest")
+}
+
+for s in "${SLUGS[@]}"; do restore_one "$s"; done
+
+if [ "$GLOBAL" = "1" ]; then
+  G="$PB_DIR/_global"; C="$HOME/.claude"
+  step "Restoring your user-level Claude Code setup"
+  [ -d "$G" ] || die "No _global folder in the backup."
+  mkdir -p "$C"
+  for d in agents skills commands hooks output-styles scheduled-tasks; do
+    if [ -d "$G/$d" ]; then mkdir -p "$C/$d"; "$RSYNC" -a --ignore-existing "$G/$d/" "$C/$d/"; fi
+  done
+  for f in CLAUDE.md keybindings.json; do
+    if [ -f "$G/$f" ] && [ ! -e "$C/$f" ]; then cp "$G/$f" "$C/$f"; fi
+  done
+  if [ -d "$G/hook-scripts" ]; then "$RSYNC" -a --ignore-existing "$G/hook-scripts/" "$HOME/"; fi
+  if [ -d "$G/extra" ]; then "$RSYNC" -a --ignore-existing "$G/extra/" "$HOME/"; fi
+  say "    CLAUDE.md, agents, skills, commands, hooks, scheduled tasks and hook scripts copied (existing files kept)"
+  if [ -f "$G/settings.json" ]; then
+    # Merge: the backup fills in what's missing; anything already on this Mac wins.
+    # REDACTED values are left out and listed in the secrets file instead.
+    clean="$(mktemp)"
+    jq 'del(.. | select(. == "REDACTED"))' "$G/settings.json" > "$clean" 2>/dev/null || cp "$G/settings.json" "$clean"
+    if [ -f "$C/settings.json" ]; then
+      cp -p "$C/settings.json" "$C/settings.json.before-restore-$(date +%Y%m%d%H%M%S)"
+      jq -s '.[0] * .[1]' "$clean" "$C/settings.json" > "$C/settings.json.tmp" && mv "$C/settings.json.tmp" "$C/settings.json"
+    else
+      cp "$clean" "$C/settings.json"
+    fi
+    rm -f "$clean"
+    if jq -e '[.. | strings | select(. == "REDACTED")] | length > 0' "$G/settings.json" >/dev/null 2>&1; then
+      jq -r 'paths(type == "string" and . == "REDACTED") | map(tostring) | join(".")' "$G/settings.json" \
+        | while IFS= read -r p; do printf '%s | %s = \n' "$C/settings.json" "$p"; done >> "$SECRETS_FILE"
+    fi
+    say "    settings merged into ~/.claude/settings.json (old copy kept next to it)"
+  fi
+  if [ -f "$G/mcp-user.json" ]; then
+    cp "$G/mcp-user.json" "$STATE/mcp-user.json"
+    add_secret_lines "$STATE/mcp-user.json" "mcp-user"
+    add_mcp_servers "$STATE/mcp-user.json" user ""
+  fi
+fi
+
+if [ "$PLUGINS" = "1" ]; then
+  step "Reinstalling plugins"
+  G="$PB_DIR/_global/plugins"
+  if ! command -v claude >/dev/null 2>&1; then
+    say "    'claude' is not on PATH; the plugin list is in $G/installed_plugins.json"
+  elif [ -f "$G/installed_plugins.json" ]; then
+    if [ -f "$G/known_marketplaces.json" ]; then
+      jq -r 'to_entries[] | .value.source // {} | (.repo // .url // empty)' "$G/known_marketplaces.json" 2>/dev/null \
+        | while IFS= read -r m; do
+            if claude plugin marketplace add "$m" >/dev/null 2>&1; then say "    marketplace $m added"; else say "    marketplace $m: already there or failed"; fi
+          done
+    fi
+    jq -r '.plugins | keys[]' "$G/installed_plugins.json" 2>/dev/null | while IFS= read -r p; do
+      if claude plugin install "$p" >/dev/null 2>&1; then say "    plugin $p installed"; else say "    plugin $p: already there or failed"; fi
+    done
+  else
+    say "    no plugin list in the backup"
+  fi
+fi
+
+if [ "$BREWB" = "1" ]; then
+  step "Installing apps and tools from the Brewfile"
+  if [ -f "$PB_DIR/_global/Brewfile" ] && command -v brew >/dev/null 2>&1; then
+    brew bundle --file="$PB_DIR/_global/Brewfile" || warn "Some Brewfile entries failed; the rest are installed."
+  else
+    say "    no Brewfile in the backup, or Homebrew missing"
+  fi
+fi
+
+step "Final checklist"
+n_secrets="$(grep -c ' = $' "$SECRETS_FILE" || true)"
+for s in "${SUMMARY[@]}"; do say "    restored: $s"; done
+if [ "$n_secrets" -gt 0 ]; then
+  say "    SECRETS: $n_secrets value(s) to fill in: $SECRETS_FILE"
+  say "    then run: bash \"$PB_TOOLS/restore.sh\" --apply-secrets"
+else
+  rm -f "$SECRETS_FILE"
+  say "    no secrets to fill in"
+fi
+say "    open Claude Code in each restored folder and run /mcp to sign in to any OAuth servers"
+say "    old conversation history does not carry over; RESUME.md in each project replaces it"
+if [ "$MODE" = "real" ]; then
+  say "    to make THIS Mac the one that backs up (only once the old Mac has stopped):"
+  say "      bash \"$PB_TOOLS/setup.sh\" --user <github-username> --time HH:MM --take-over"
+  say "      then delete the old Mac's deploy key on GitHub (repo Settings > Deploy keys)"
+fi

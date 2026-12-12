@@ -1,0 +1,14 @@
+{
+  "name": "project-backups",
+  "description": "Daily private GitHub backups of your Claude Code setup, with a guided restore on a new Mac.",
+  "owner": {
+    "name": "OWNER"
+  },
+  "plugins": [
+    {
+      "name": "project-backups",
+      "source": "./",
+      "description": "Daily backup of your Claude Code projects, memory and setup to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac."
+    }
+  ]
+}

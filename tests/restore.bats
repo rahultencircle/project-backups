@@ -1,0 +1,226 @@
+#!/usr/bin/env bats
+# Restore, schedule, upgrade and helper-script tests.
+
+load helpers
+
+setup() {
+  common_setup
+  run_setup >/dev/null
+  bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+}
+
+# Simulate a second Mac: fresh HOME with only the backup cloned (as gh repo clone would).
+new_mac() {
+  export HOME="$BATS_TEST_TMPDIR/newmac"
+  export PB_DIR="$HOME/claude-backups" PB_LOCAL_STATE="$HOME/.config/project-backups"
+  mkdir -p "$HOME"
+  git clone -q "$REMOTE" "$PB_DIR"
+}
+
+@test "list shows projects with their last backup time" {
+  new_mac
+  run bash "$PB_DIR/_tools/restore.sh" --list
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sample-project | $BATS_TEST_TMPDIR/home/Work/Sample Project | 20"* ]]
+}
+
+@test "restore without the backup asks for --clone" {
+  export HOME="$BATS_TEST_TMPDIR/bare"; mkdir -p "$HOME"
+  export PB_DIR="$HOME/claude-backups" PB_LOCAL_STATE="$HOME/.config/project-backups"
+  run bash "$SCRIPTS/restore.sh" --list
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"--clone"* ]]
+}
+
+@test "test-mode restore: files, memory at the right path, secrets file, never pushes" {
+  h1="$(remote_head)"
+  new_mac
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --global
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"[1/3] Restoring 'sample-project'"* ]]
+  dest="$HOME/restore-test/sample-project"
+  [ -f "$dest/CLAUDE.md" ] && [ -f "$dest/notes/today.md" ]
+  enc="$(printf '%s' "$dest" | sed 's/[^A-Za-z0-9]/-/g')"
+  [ -f "$HOME/.claude/projects/$enc/memory/MEMORY.md" ]
+  [ "$(jq -r '.mcpServers.wp.env.WP_PASSWORD' "$dest/.mcp.json")" = "REDACTED" ]
+  sf="$HOME/claude-restore-secrets.txt"
+  [ -f "$sf" ]
+  grep -qF "$dest/.mcp.json | mcpServers.wp.env.WP_PASSWORD = " "$sf"
+  grep -qF "mcp-local:$dest | local.args.1 = " "$sf"
+  [ "$(grep -cF "mcp-local:$dest | local.args.0 = " "$sf")" -eq 0 ]
+  grep -qF "mcp-user | github.env.GITHUB_TOKEN = " "$sf"
+  # Global setup restored, settings merged without REDACTED values.
+  [ -f "$HOME/.claude/agents/reviewer.md" ]
+  [ -f "$HOME/.claude/scheduled-tasks/daily-update/SKILL.md" ]
+  [ -f "$HOME/bin/hook.sh" ]
+  [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$HOME/.claude/settings.json")" = "~/bin/hook.sh --quiet" ]
+  [ "$(grep -cF REDACTED "$HOME/.claude/settings.json")" -eq 0 ]
+  grep -qF "$HOME/.claude/settings.json | env.OPENAI_API_KEY = " "$sf"
+  # Nothing pushed.
+  [ "$(remote_head)" = "$h1" ]
+}
+
+@test "apply-secrets fills values and removes the secrets file" {
+  new_mac
+  bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --global >/dev/null
+  sf="$HOME/claude-restore-secrets.txt"
+  sed -i 's/^\(.*WP_PASSWORD\) = $/\1 = new-pass-1/; s/^\(.*OPENAI_API_KEY\) = $/\1 = key with spaces = and equals/' "$sf"
+  run bash "$PB_DIR/_tools/restore.sh" --apply-secrets
+  echo "$output"
+  [ "$status" -eq 0 ]
+  dest="$HOME/restore-test/sample-project"
+  [ "$(jq -r '.mcpServers.wp.env.WP_PASSWORD' "$dest/.mcp.json")" = "new-pass-1" ]
+  [ "$(jq -r '.env.OPENAI_API_KEY' "$HOME/.claude/settings.json")" = "key with spaces = and equals" ]
+  [ -f "$sf" ]   # other lines still empty
+  # Fill everything else.
+  sed -i 's/ = $/ = filled/' "$sf"
+  run bash "$PB_DIR/_tools/restore.sh" --apply-secrets
+  [ "$status" -eq 0 ]
+  [ ! -f "$sf" ]
+  [ "$(jq -r '.mcpServers.docs.url' "$dest/.mcp.json")" = "filled" ]
+}
+
+@test "restore never overwrites a non-empty folder" {
+  new_mac
+  mkdir -p "$HOME/restore-test/sample-project"; echo keep > "$HOME/restore-test/sample-project/mine.txt"
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not empty"* ]]
+  [ "$(cat "$HOME/restore-test/sample-project/mine.txt")" = keep ]
+}
+
+@test "real-mode restore maps a different username to this home folder" {
+  old_home="$HOME"
+  new_mac
+  # Make the recorded path look like another Mac user's.
+  sed -i "s|^path=.*|path=/Users/olduser/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
+  run bash "$PB_DIR/_tools/restore.sh" --mode real --all
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/Work/Sample Project/CLAUDE.md" ]
+  grep -qF "sample-project|$HOME/Work/Sample Project" "$PB_DIR/_tools/projects.txt"
+  [[ "$output" == *"--take-over"* ]]
+  [ -d "$old_home/Work/Sample Project" ]
+}
+
+@test "schedule writes a valid LaunchAgent at the chosen time and retires an old job" {
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$HOME/Library/LaunchAgents/com.example.old-backup.plist" <<EOF
+<plist><dict><key>ProgramArguments</key><array><string>/bin/bash</string><string>$PB_DIR/_tools/backup.sh</string></array></dict></plist>
+EOF
+  printf '<plist><dict><string>/usr/bin/unrelated</string></dict></plist>\n' > "$HOME/Library/LaunchAgents/com.example.unrelated.plist"
+  run bash "$PB_DIR/_tools/schedule.sh" --time 07:05
+  echo "$output"
+  [ "$status" -eq 0 ]
+  p="$HOME/Library/LaunchAgents/com.claude-backups.plist"
+  python3 -I -c 'import plistlib,sys; d=plistlib.load(open(sys.argv[1],"rb")); assert d["StartCalendarInterval"]=={"Hour":7,"Minute":5}, d; assert d["ProgramArguments"][1].endswith("/_tools/backup.sh"); assert d["RunAtLoad"] is True' "$p"
+  [ ! -e "$HOME/Library/LaunchAgents/com.example.old-backup.plist" ]
+  [ -e "$HOME/Library/LaunchAgents/com.example.unrelated.plist" ]
+  [ -e "$PB_LOCAL_STATE/retired-launchagents/com.example.old-backup.plist" ]
+  grep -q '^SCHEDULE_TIME=07:05$' "$PB_DIR/_tools/config"
+  run bash "$PB_DIR/_tools/schedule.sh" --time 7pm
+  [ "$status" -eq 1 ]
+  run bash "$PB_DIR/_tools/schedule.sh" --remove
+  [ ! -e "$p" ]
+}
+
+@test "upgrade from an earlier hand-built install keeps history and swaps the job" {
+  # Turn the current install into an 'old' one.
+  rm -f "$PB_DIR/_tools/config"
+  printf '#!/bin/bash\necho old\n' > "$PB_DIR/_tools/backup.sh"
+  printf 'old prompt\n' > "$PB_DIR/_tools/SETUP-PROMPT.md"
+  printf 'old restore\n' > "$PB_DIR/RESTORE.md"
+  printf 'some/file.md:generic-api-key:3\n' > "$PB_DIR/.gitleaksignore"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$HOME/Library/LaunchAgents/com.someone.claude-backup.plist" <<EOF
+<plist><dict><string>$PB_DIR/_tools/backup.sh</string></dict></plist>
+EOF
+  commits_before="$(git -C "$PB_DIR" rev-list --count HEAD)"
+  run bash "$SCRIPTS/setup.sh" --user test-user --time 20:00 --local-remote "$REMOTE"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Upgrading in place"* ]]
+  [[ "$output" == *"Upgrade complete"* ]]
+  [ -f "$PB_DIR/_tools/config" ]
+  [ "$(grep -cF 'echo old' "$PB_DIR/_tools/backup.sh")" -eq 0 ]
+  [ ! -e "$PB_DIR/_tools/SETUP-PROMPT.md" ]
+  grep -q 'Restore from this backup' "$PB_DIR/RESTORE.md"
+  grep -q 'generic-api-key' "$PB_DIR/.gitleaksignore"
+  grep -q '^sample-project|' "$PB_DIR/_tools/projects.txt"
+  [ ! -e "$HOME/Library/LaunchAgents/com.someone.claude-backup.plist" ]
+  [ -e "$HOME/Library/LaunchAgents/com.claude-backups.plist" ]
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$PB_DIR" rev-list --count HEAD)" -gt "$commits_before" ]
+}
+
+@test "register is idempotent, picks unique names, and respects an existing backup section" {
+  run bash "$PB_DIR/_tools/register.sh" --path "$PROJ"
+  [[ "$output" == *"Already registered"* ]]
+  [ "$(grep -c 'project-backups:start' "$PROJ/CLAUDE.md")" -eq 1 ]
+  other="$HOME/Other/Sample Project"; mkdir -p "$other"
+  printf '## Backup\nRun ~/claude-backups/_tools/backup.sh after the daily update.\n' > "$other/CLAUDE.md"
+  run bash "$PB_DIR/_tools/register.sh" --path "$other"
+  [[ "$output" == *"'sample-project-2'"* ]]
+  [[ "$output" == *"already has a backup section"* ]]
+  [ "$(grep -cF 'project-backups:start' "$other/CLAUDE.md")" -eq 0 ]
+  run bash "$PB_DIR/_tools/register.sh" --path "$HOME"
+  [ "$status" -eq 1 ]
+  run bash "$PB_DIR/_tools/register.sh" --remove sample-project-2
+  [ "$status" -eq 0 ]
+  [ "$(grep -c '^sample-project-2|' "$PB_DIR/_tools/projects.txt")" -eq 0 ]
+}
+
+@test "status is healthy after a backup and stale after two days" {
+  run bash "$PB_DIR/_tools/status.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"sample-project"*"memory found"* ]]
+  old=$(( $(date +%s) - 3 * 86400 ))
+  printf '%s|old|abc\n' "$old" > "$PB_DIR/_tools/last-success.txt"
+  run bash "$PB_DIR/_tools/status.sh"
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"STALE"* ]]
+}
+
+@test "move-project moves the folder, its Claude memory and settings entry" {
+  dt="$HOME/Desktop/Client Site"; mkdir -p "$dt"; echo hi > "$dt/a.md"
+  enc_old="$(printf '%s' "$dt" | sed 's/[^A-Za-z0-9]/-/g')"
+  mkdir -p "$HOME/.claude/projects/$enc_old/memory"; echo m > "$HOME/.claude/projects/$enc_old/memory/MEMORY.md"
+  jq --arg p "$dt" '.projects[$p] = {allowedTools: ["x"]}' "$HOME/.claude.json" > "$HOME/.cj" && mv "$HOME/.cj" "$HOME/.claude.json"
+  run bash "$PB_DIR/_tools/register.sh" --path "$dt"
+  [[ "$output" == *"protects"* ]]
+  PB_SKIP_PROCESS_CHECK=1 run bash "$PB_DIR/_tools/move-project.sh" --slug client-site
+  echo "$output"
+  [ "$status" -eq 0 ]
+  new="$HOME/Claude-Projects/Client Site"
+  [ -f "$new/a.md" ] && [ ! -e "$dt" ]
+  enc_new="$(printf '%s' "$new" | sed 's/[^A-Za-z0-9]/-/g')"
+  [ -f "$HOME/.claude/projects/$enc_new/memory/MEMORY.md" ]
+  [ "$(jq -r --arg p "$new" '.projects[$p].allowedTools[0]' "$HOME/.claude.json")" = "x" ]
+  grep -qF "client-site|$new" "$PB_DIR/_tools/projects.txt"
+}
+
+@test "prereqs reports tools and exits 0 when everything is present" {
+  run bash "$SCRIPTS/prereqs.sh" --for restore
+  echo "$output"
+  [ "$status" -eq 0 ] || [[ "$output" == *"gh: MISSING"* ]]
+  [[ "$output" == *"rsync: ok"* ]]
+}
+
+@test "upgrade converts a bare-path project list and refuses one it can't read" {
+  rm -f "$PB_DIR/_tools/config"
+  printf '%s\n' "$PROJ" > "$PB_DIR/_tools/projects.txt"
+  run bash "$SCRIPTS/setup.sh" --user test-user --time 20:00 --local-remote "$REMOTE" --no-schedule
+  [ "$status" -eq 0 ]
+  grep -qxF "sample-project|$PROJ" "$PB_DIR/_tools/projects.txt"
+
+  rm -f "$PB_DIR/_tools/config"
+  printf 'sample-project,%s\n' "$PROJ" > "$PB_DIR/_tools/projects.txt"
+  run bash "$SCRIPTS/setup.sh" --user test-user --time 20:00 --local-remote "$REMOTE" --no-schedule
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"not in the form name|/full/path"* ]]
+  [ ! -f "$PB_DIR/_tools/config" ]
+}

@@ -1,0 +1,3 @@
+source-path=SCRIPTDIR
+# A && B || C is used deliberately for short guards; single-quoted jq/$p is intended.
+disable=SC2015,SC2016,SC2094
