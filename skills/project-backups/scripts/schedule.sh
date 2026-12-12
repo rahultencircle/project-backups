@@ -24,7 +24,8 @@ done
 AGENTS="$HOME/Library/LaunchAgents"
 PLIST="$AGENTS/$PB_LABEL.plist"
 UIDN="$(id -u)"
-have_launchctl() { is_macos && command -v launchctl >/dev/null 2>&1; }
+# PB_NO_LAUNCHCTL=1 (tests) writes the plist but never loads a real job.
+have_launchctl() { [ "${PB_NO_LAUNCHCTL:-0}" != "1" ] && is_macos && command -v launchctl >/dev/null 2>&1; }
 unload() { have_launchctl && launchctl bootout "gui/$UIDN/$1" >/dev/null 2>&1 || true; }
 
 retire_others() {

@@ -14,7 +14,7 @@ common_setup() {
   mkdir -p "$HOME"
   export PB_DIR="$HOME/claude-backups"
   export PB_LOCAL_STATE="$HOME/.config/project-backups"
-  export PB_ALLOW_LOCAL_REMOTE=1 PB_ALLOW_NON_MACOS=1 PB_SKIP_BREWFILE=1 PB_LOCK_WAIT=0
+  export PB_ALLOW_LOCAL_REMOTE=1 PB_ALLOW_NON_MACOS=1 PB_SKIP_BREWFILE=1 PB_LOCK_WAIT=0 PB_NO_LAUNCHCTL=1
   export GIT_CONFIG_NOSYSTEM=1
   git config --global init.defaultBranch main
   git config --global user.name tester
