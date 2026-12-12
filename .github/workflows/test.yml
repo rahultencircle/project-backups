@@ -6,19 +6,12 @@ permissions:
   contents: read
 jobs:
   test:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    # macOS only, like the plugin itself.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install tools (macOS)
-        if: runner.os == 'macOS'
+      - name: Install tools
         run: brew install bats-core shellcheck jq rsync gitleaks
-      - name: Install tools (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y bats shellcheck jq rsync gitleaks
       - name: Lint
         run: shellcheck skills/project-backups/scripts/*.sh
       - name: Test

@@ -10,7 +10,7 @@ bats tests/
 shellcheck skills/project-backups/scripts/*.sh
 ```
 
-The tests run every script end to end against a fake home folder and a local repo standing in for GitHub, including planted fake secrets that must never reach the repo. Both commands must pass before a pull request is merged; CI runs them on macOS and Ubuntu.
+The tests run every script end to end against a fake home folder and a local repo standing in for GitHub, including planted fake secrets that must never reach the repo. Both commands must pass before a pull request is merged; CI runs them on macOS.
 
 ## Changes
 
