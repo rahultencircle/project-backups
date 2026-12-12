@@ -209,6 +209,37 @@ setup() { common_setup; }
   [ "$status" -eq 0 ]
 }
 
+@test "a home folder copied to new hardware is refused" {
+  export PB_HW_ID=old-mac-hardware
+  run_setup; bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  # Same home folder (as Migration Assistant copies it), different hardware.
+  export PB_HW_ID=new-mac-hardware
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q 'another computer' "$PB_DIR/_tools/last-error.txt"
+}
+
+@test "a commit that failed to push is pushed by the next run, even with no new changes" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  printf 'more\n' >> "$PROJ/notes/today.md"
+  mv "$REMOTE" "$REMOTE.offline"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  mv "$REMOTE.offline" "$REMOTE"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [ "$(remote_head)" = "$(git -C "$PB_DIR" rev-parse HEAD)" ]
+}
+
+@test "a stop from a shared check is recorded for backup status" {
+  run_setup
+  unset PB_ALLOW_LOCAL_REMOTE
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q 'only allowed with PB_ALLOW_LOCAL_REMOTE' "$PB_DIR/_tools/last-error.txt"
+}
+
 @test "extra global paths are copied and JSON in them redacted" {
   run_setup
   mkdir -p "$HOME/.claude/scheduled"

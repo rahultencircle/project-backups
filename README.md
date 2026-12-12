@@ -145,7 +145,7 @@ bats tests/
 shellcheck skills/project-backups/scripts/*.sh
 ```
 
-The tests run every script end to end against a fake home folder and a local repo standing in for GitHub, including planted secrets that must never reach the repo. `tests/compare/` holds a side-by-side check against a hand-built backup design.
+The tests run every script end to end against a fake home folder and a local repo standing in for GitHub, including planted secrets that must never reach the repo.
 
 Issues and pull requests are welcome. Please open an issue before large changes.
 

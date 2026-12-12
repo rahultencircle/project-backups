@@ -66,7 +66,7 @@ new_mac() {
   new_mac
   bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --global >/dev/null
   sf="$HOME/claude-restore-secrets.txt"
-  sed -i 's/^\(.*WP_PASSWORD\) = $/\1 = new-pass-1/; s/^\(.*OPENAI_API_KEY\) = $/\1 = key with spaces = and equals/' "$sf"
+  sed_i 's/^\(.*WP_PASSWORD\) = $/\1 = new-pass-1/; s/^\(.*OPENAI_API_KEY\) = $/\1 = key with spaces = and equals/' "$sf"
   run bash "$PB_DIR/_tools/restore.sh" --apply-secrets
   echo "$output"
   [ "$status" -eq 0 ]
@@ -75,11 +75,26 @@ new_mac() {
   [ "$(jq -r '.env.OPENAI_API_KEY' "$HOME/.claude/settings.json")" = "key with spaces = and equals" ]
   [ -f "$sf" ]   # other lines still empty
   # Fill everything else.
-  sed -i 's/ = $/ = filled/' "$sf"
+  sed_i 's/ = $/ = filled/' "$sf"
   run bash "$PB_DIR/_tools/restore.sh" --apply-secrets
   [ "$status" -eq 0 ]
   [ ! -f "$sf" ]
   [ "$(jq -r '.mcpServers.docs.url' "$dest/.mcp.json")" = "filled" ]
+}
+
+@test "a secret under a key with a dot in its name goes back to the right place" {
+  jq '.mcpServers["acme.io"] = {command: "acme", env: {API_KEY: "real-value"}}' "$PROJ/.mcp.json" > "$PROJ/.mcp.tmp" && mv "$PROJ/.mcp.tmp" "$PROJ/.mcp.json"
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  new_mac
+  bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project >/dev/null
+  sf="$HOME/claude-restore-secrets.txt"
+  grep -qF '["mcpServers","acme.io","env","API_KEY"] = ' "$sf"
+  sed_i 's/^\(.*"API_KEY"\]\) = $/\1 = v1/' "$sf"
+  run bash "$PB_DIR/_tools/restore.sh" --apply-secrets
+  [ "$status" -eq 0 ]
+  dest="$HOME/restore-test/sample-project"
+  [ "$(jq -r '.mcpServers["acme.io"].env.API_KEY' "$dest/.mcp.json")" = "v1" ]
+  [ "$(jq -r 'has("acme")' "$dest/.mcp.json")" = "false" ]
 }
 
 @test "restore never overwrites a non-empty folder" {
@@ -95,7 +110,7 @@ new_mac() {
   old_home="$HOME"
   new_mac
   # Make the recorded path look like another Mac user's.
-  sed -i "s|^path=.*|path=/Users/olduser/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
+  sed_i "s|^path=.*|path=/Users/olduser/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
   run bash "$PB_DIR/_tools/restore.sh" --mode real --all
   echo "$output"
   [ "$status" -eq 0 ]

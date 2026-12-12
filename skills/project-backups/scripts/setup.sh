@@ -2,8 +2,7 @@
 # project-backups setup. Safe to re-run: every step checks before it acts.
 #
 # Usage:
-#   setup.sh --user <github-username> --time HH:MM [--repo claude-backups]
-#            [--take-over] [--no-schedule]
+#   setup.sh --user <github-username> --time HH:MM [--take-over] [--no-schedule]
 #
 # Exit codes: 0 done, 1 error, 3 a person needs to do something, then re-run.
 set -euo pipefail
@@ -18,7 +17,6 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --user) GITHUB_USER="${2:-}"; shift 2 ;;
     --time) SCHEDULE_TIME="${2:-}"; shift 2 ;;
-    --repo) REPO_NAME="${2:-}"; shift 2 ;;
     --take-over) TAKE_OVER=1; shift ;;
     --no-schedule) NO_SCHEDULE=1; shift ;;
     --local-remote) LOCAL_REMOTE="${2:-}"; shift 2 ;;   # tests/offline only
@@ -28,7 +26,6 @@ while [ $# -gt 0 ]; do
 done
 
 valid_github_user "$GITHUB_USER" || die "--user must be a GitHub username (got '$GITHUB_USER')"
-printf '%s' "$REPO_NAME" | grep -Eq '^[A-Za-z0-9._-]{1,100}$' || die "Bad --repo name"
 SCHEDULE_TIME="${SCHEDULE_TIME:-20:00}"
 valid_time "$SCHEDULE_TIME" || die "--time must be HH:MM in 24-hour time (got '$SCHEDULE_TIME')"
 
@@ -121,7 +118,7 @@ else
       fi
 
       pub="$(cut -d' ' -f1,2 "$KEY.pub")"
-      if ! GH_TOKEN="$T" gh api "repos/$GITHUB_USER/$REPO_NAME/keys" --jq '.[].key' 2>/dev/null | grep -qxF "$pub"; then
+      if ! grep -qxF "$pub" <<< "$(GH_TOKEN="$T" gh api "repos/$GITHUB_USER/$REPO_NAME/keys" --jq '.[].key' 2>/dev/null || true)"; then
         if ! GH_TOKEN="$T" gh repo deploy-key add "$KEY.pub" --repo "$GITHUB_USER/$REPO_NAME" --allow-write \
              --title "claude-backups $(hostname -s 2>/dev/null || hostname)" >/dev/null 2>&1; then
           need_action "Add this public key at https://github.com/$GITHUB_USER/$REPO_NAME/settings/keys with 'Allow write access' ticked, then run setup again:
@@ -154,7 +151,7 @@ if [ -d "$PB_DIR/.git" ]; then
 elif [ -e "$PB_DIR" ]; then
   die "$PB_DIR exists and is not a git repo. Move it aside and re-run."
 else
-  git clone -q "$REMOTE_URL" "$PB_DIR" 2>/dev/null
+  git clone -q "$REMOTE_URL" "$PB_DIR" || die "Could not clone $REMOTE_URL into $PB_DIR"
 fi
 cd "$PB_DIR"
 git rev-parse -q --verify HEAD >/dev/null 2>&1 || git symbolic-ref HEAD refs/heads/main

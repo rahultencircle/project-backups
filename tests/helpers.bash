@@ -7,7 +7,7 @@ SCRIPTS="$REPO_ROOT/skills/project-backups/scripts"
 
 # Fake credentials, split so this file itself never looks like a secret to scanners.
 FAKE_GH_TOKEN="ghp_""R4nd0mT0k3nV4lu3F0rT3st1ngOnly012345"
-FAKE_AWS_KEY="AKIA""QWERTYUIOP123456"
+FAKE_AWS_KEY="AKIA""Z7VRSQ5TJN2XWLOB"
 
 common_setup() {
   export HOME="$BATS_TEST_TMPDIR/home"
@@ -63,6 +63,9 @@ EOF
 run_setup() {
   bash "$SCRIPTS/setup.sh" --user test-user --time 21:30 --local-remote "$REMOTE" --no-schedule "$@"
 }
+
+# In-place sed that works with both GNU sed (Linux) and BSD sed (macOS).
+sed_i() { local f="${*: -1}"; sed -i.bak "$@" && rm -f "$f.bak"; }
 
 remote_head() { git --git-dir="$REMOTE" rev-parse -q --verify refs/heads/main 2>/dev/null || echo none; }
 

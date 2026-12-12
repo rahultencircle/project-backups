@@ -11,7 +11,7 @@ load_config
 
 fp="${1:-}"
 [ -n "$fp" ] || die "Give the fingerprint shown in last-error.txt"
-printf '%s' "$fp" | grep -Eq '^[A-Za-z0-9._/@ -]+:[A-Za-z0-9._-]+:[0-9]+$' || die "That does not look like a gitleaks fingerprint (file:rule:line)."
+grep -Eq '^[A-Za-z0-9._/@ -]+:[A-Za-z0-9._-]+:[0-9]+$' <<< "$fp" || die "That does not look like a gitleaks fingerprint (file:rule:line)."
 touch "$PB_DIR/.gitleaksignore"
 if grep -qxF "$fp" "$PB_DIR/.gitleaksignore"; then say "Already allowed."; exit 0; fi
 printf '%s\n' "$fp" >> "$PB_DIR/.gitleaksignore"

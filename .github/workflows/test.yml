@@ -20,6 +20,6 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y bats shellcheck jq rsync gitleaks
       - name: Lint
-        run: shellcheck skills/project-backups/scripts/*.sh tests/compare/*.sh
+        run: shellcheck skills/project-backups/scripts/*.sh
       - name: Test
         run: bats tests/

@@ -110,13 +110,27 @@ check_private() {
   esac
 }
 
+# The Mac's hardware UUID. Empty where there is none (Linux test runs).
+# PB_HW_ID overrides it, so tests can simulate a home folder copied to new hardware.
+hardware_id() {
+  if [ -n "${PB_HW_ID:-}" ]; then printf '%s' "$PB_HW_ID"; return; fi
+  is_macos || return 0
+  # awk reads to the end (no early exit), so ioreg never gets cut off mid-write.
+  ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/ && !n++ {print tolower($4)}' || true
+}
+
+# A random ID kept in the home folder, plus the hardware UUID. Migration Assistant
+# and Time Machine copy the home folder to new hardware; the hardware part then
+# differs, so the copy is not mistaken for the computer that owns the backups.
 machine_id() {
+  local hw
   mkdir -p "$PB_LOCAL_STATE"
   if [ ! -s "$PB_LOCAL_STATE/machine-id" ]; then
     if command -v uuidgen >/dev/null 2>&1; then uuidgen | tr '[:upper:]' '[:lower:]' > "$PB_LOCAL_STATE/machine-id"
     else od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$PB_LOCAL_STATE/machine-id"; fi
   fi
-  cat "$PB_LOCAL_STATE/machine-id"
+  hw="$(hardware_id)"
+  printf '%s%s\n' "$(cat "$PB_LOCAL_STATE/machine-id")" "${hw:+-$hw}"
 }
 
 # jq program that redacts secrets but keeps structure and key names, so a
@@ -160,12 +174,17 @@ redact_json() {
   mv "$out.tmp" "$out"
 }
 
+# Files that are never copied anywhere: secrets, keys, transcripts.
+SECRET_EXCLUDES=(
+  --exclude='.env*' --exclude='*.pem' --exclude='*.key' --exclude='*.p12' --exclude='*.pfx'
+  --exclude='id_rsa*' --exclude='id_ed25519*' --exclude='id_ecdsa*'
+  --exclude='*.jsonl' --exclude=.DS_Store
+)
 # Standard exclusions for project copies.
 RSYNC_EXCLUDES=(
   --exclude=.git --exclude=node_modules --exclude=build --exclude=dist --exclude=.next
   --exclude=vendor --exclude=.venv --exclude=__pycache__
-  --exclude='.env*' --exclude='*.pem' --exclude='*.key' --exclude='*.p12' --exclude='*.pfx'
-  --exclude='id_rsa*' --exclude='id_ed25519*' --exclude='id_ecdsa*'
+  "${SECRET_EXCLUDES[@]}"
   --exclude=/.mcp.json --exclude='/.claude/settings*.json'
-  --exclude='*.log' --exclude=.DS_Store --exclude='*.jsonl'
+  --exclude='*.log'
 )

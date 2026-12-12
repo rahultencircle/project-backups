@@ -42,6 +42,7 @@ done
 STATE="$PB_LOCAL_STATE/restore"
 SECRETS_FILE="$HOME/claude-restore-secrets.txt"
 mkdir -p "$STATE"
+chmod 700 "$PB_LOCAL_STATE" "$STATE"   # working copies hold real secret values once filled in
 
 # ---------------------------------------------------------------------------
 # Secrets: every REDACTED value goes into one plain text file the person fills
@@ -49,10 +50,12 @@ mkdir -p "$STATE"
 # Line format:  <target> | <json path> = <value>
 #   target is a JSON file path, or mcp-local:<project folder>, or mcp-user
 # ---------------------------------------------------------------------------
+# Paths are written as a.b.c, or as a JSON array when a key itself contains a dot
+# (for example an MCP server named acme.io), so they can be read back exactly.
 add_secret_lines() {  # <json file> <target label>
   local f="$1" target="$2" p
   [ -f "$f" ] || return 0
-  jq -r 'paths(type == "string" and . == "REDACTED") | map(tostring) | join(".")' "$f" 2>/dev/null \
+  jq -r 'paths(type == "string" and . == "REDACTED") | if any(.[]; tostring | contains(".")) then tojson else map(tostring) | join(".") end' "$f" 2>/dev/null \
     | while IFS= read -r p; do printf '%s | %s = \n' "$target" "$p"; done >> "$SECRETS_FILE"
 }
 
@@ -92,7 +95,7 @@ if [ "$APPLY" = "1" ]; then
     esac
     [ -f "$file" ] || { warn "Target not found for: $target"; continue; }
     tmp="$(mktemp)"
-    jq --arg p "$jpath" --arg v "$value" 'setpath($p | split(".") | map(if test("^[0-9]+$") then tonumber else . end); $v)' "$file" > "$tmp"
+    jq --arg p "$jpath" --arg v "$value" 'setpath($p | if startswith("[") then fromjson else split(".") | map(if test("^[0-9]+$") then tonumber else . end) end; $v)' "$file" > "$tmp"
     cat "$tmp" > "$file"; rm -f "$tmp"
     filled=$((filled + 1))
   done < "$SECRETS_FILE"
@@ -252,10 +255,7 @@ if [ "$GLOBAL" = "1" ]; then
       cp "$clean" "$C/settings.json"
     fi
     rm -f "$clean"
-    if jq -e '[.. | strings | select(. == "REDACTED")] | length > 0' "$G/settings.json" >/dev/null 2>&1; then
-      jq -r 'paths(type == "string" and . == "REDACTED") | map(tostring) | join(".")' "$G/settings.json" \
-        | while IFS= read -r p; do printf '%s | %s = \n' "$C/settings.json" "$p"; done >> "$SECRETS_FILE"
-    fi
+    add_secret_lines "$G/settings.json" "$C/settings.json"
     say "    settings merged into ~/.claude/settings.json (old copy kept next to it)"
   fi
   if [ -f "$G/mcp-user.json" ]; then

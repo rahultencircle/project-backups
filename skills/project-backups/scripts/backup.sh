@@ -10,19 +10,21 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-load_config
-set_path
-cd "$PB_DIR"
-
 LAST_ERROR="$PB_TOOLS/last-error.txt"
 LAST_SUCCESS="$PB_TOOLS/last-success.txt"
 CURRENT_STEP="starting"
 
 fail() {
-  printf '%s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" > "$LAST_ERROR"
+  [ -d "$PB_TOOLS" ] && printf '%s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" > "$LAST_ERROR"
   printf 'ERROR: %s\n' "$*" >&2
   exit 1
 }
+# Shared checks stop with die; record those for backup status too.
+die() { fail "$*"; }
+
+load_config
+set_path
+cd "$PB_DIR"
 on_err() { printf '%s | failed during: %s (line %s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$CURRENT_STEP" "$1" > "$LAST_ERROR"; }
 trap 'on_err $LINENO' ERR
 
@@ -33,6 +35,8 @@ acquire_lock() {
   local waited=0 pid
   while ! mkdir "$LOCK" 2>/dev/null; do
     pid="$(cat "$LOCK/pid" 2>/dev/null || true)"
+    # The owner may have just made the folder and not yet written its pid.
+    [ -n "$pid" ] || { sleep 1; pid="$(cat "$LOCK/pid" 2>/dev/null || true)"; }
     if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
       rm -rf "$LOCK"; continue
     fi
@@ -157,7 +161,7 @@ for d in agents skills commands hooks output-styles scheduled-tasks; do
   if [ -d "$C/$d" ]; then
     mkdir -p "$G/$d"
     rs -a --delete --delete-excluded --max-size="$MAX_FILE_SIZE" --exclude=.git --exclude=node_modules \
-       --exclude='.env*' --exclude='*.pem' --exclude='*.key' --exclude='*.jsonl' --exclude=.DS_Store "$C/$d/" "$G/$d/"
+       "${SECRET_EXCLUDES[@]}" "$C/$d/" "$G/$d/"
   else
     rm -rf "${G:?}/$d"
   fi
@@ -181,7 +185,7 @@ if [ -f "$C/settings.json" ]; then
         rel="${tok#"$HOME"/}"
         mkdir -p "$G/hook-scripts/$(dirname "$rel")"
         cp "$tok" "$G/hook-scripts/$rel"
-      done
+      done || true   # an unreadable settings.json was already reported above; don't stop the backup
 fi
 
 # Extra paths added with register.sh --global-path (for example scheduled task files).
@@ -194,7 +198,7 @@ if [ -f "$PB_TOOLS/extra-paths.txt" ]; then
     dest="$G/extra/$rel"
     mkdir -p "$(dirname "$dest")"
     if [ -d "$p" ]; then
-      rs -a --exclude='*.jsonl' --exclude='.env*' --exclude='*.key' --exclude='*.pem' "$p/" "$dest/"
+      rs -a "${SECRET_EXCLUDES[@]}" "$p/" "$dest/"
       find "$dest" -name '*.json' -type f | while IFS= read -r j; do redact_json "$j" "$j"; done
     else
       case "$p" in *.json) redact_json "$p" "$dest" ;; *) cp "$p" "$dest" ;; esac
@@ -221,12 +225,7 @@ if git diff --cached --quiet; then
 else
   report="$PB_TOOLS/gitleaks-report.json"
   rm -f "$report"
-  if gitleaks git --help >/dev/null 2>&1; then
-    scan=(gitleaks git --pre-commit --staged --redact --no-banner --report-format json --report-path "$report" .)
-  else
-    scan=(gitleaks protect --staged --redact --no-banner --report-format json --report-path "$report" --source .)
-  fi
-  rc=0; "${scan[@]}" >/dev/null 2>&1 || rc=$?
+  rc=0; gitleaks git --pre-commit --staged --redact --no-banner --report-format json --report-path "$report" . >/dev/null 2>&1 || rc=$?
   # Drop findings a person has confirmed as false positives (.gitleaksignore).
   # Done here as well as by gitleaks, because older gitleaks versions ignore that file when scanning staged changes.
   remaining=0
@@ -253,7 +252,11 @@ else
 
   CURRENT_STEP="commit"
   git commit -q -m "backup $(date '+%Y-%m-%d %H:%M') ${SLUGS[*]:-global}"
+fi
 
+# Push on every run, not only after a new commit: an earlier run may have
+# committed but failed to push. With nothing new, the push changes nothing.
+if git rev-parse -q --verify HEAD >/dev/null; then
   CURRENT_STEP="push"
   remote_guard
   tries=0
