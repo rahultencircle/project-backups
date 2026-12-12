@@ -6,7 +6,7 @@
 [![Tests](https://github.com/OWNER/project-backups/actions/workflows/test.yml/badge.svg)](https://github.com/OWNER/project-backups/actions/workflows/test.yml)
 ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
 
-A Claude Code plugin with one skill. Say "set up backups" once. Every evening your projects, their Claude memory, your agents, skills, hooks, settings and MCP servers go to a private repo on your GitHub account, with secrets stripped out. On a new Mac, say "restore my backups" and answer a few questions.
+A Claude Code plugin with one skill. Run `/backup` once. Every evening your projects, their Claude memory, your agents, skills, hooks, settings and MCP servers go to a private repo on your GitHub account, with secrets stripped out. On a new Mac, run `/restore` and answer a few questions.
 
 ## Why
 
@@ -18,20 +18,33 @@ project-backups keeps a clean, versioned copy you can read on GitHub, and a rest
 
 Requirements: macOS (Apple Silicon or Intel), [Homebrew](https://brew.sh), Claude Code, a GitHub account.
 
+**1. Install.** Tell Claude Code:
+
+```
+install this skill: https://github.com/OWNER/project-backups
+```
+
+Or run it yourself:
+
 ```
 /plugin marketplace add OWNER/project-backups
 /plugin install project-backups@project-backups
 ```
 
-Then, in any project:
+Restart Claude Code after installing.
 
-```
-set up backups
-```
+**2. Use it.**
 
-Claude checks your tools, asks which GitHub account to use and what time to run (8 PM by default), creates a private `claude-backups` repo, and runs the first backup. Go to each other project you want covered and say "add this project".
+| Command | What it does |
+|---|---|
+| `/backup` | Back up now. The first time, it sets everything up and asks your GitHub account and backup time. |
+| `/schedule-backup` | Set or change the daily backup time (8 PM by default). `/schedule-backup 9pm` or `/schedule-backup off`. |
+| `/restore` | Restore on a new Mac, step by step. `/restore my-project` restores one project. |
+| `/backup-status` | When the last backup ran and whether anything needs fixing. |
 
-Also works with `npx skills add OWNER/project-backups`.
+Run `/backup` once in each project you want covered.
+
+> **Note for Claude** (when asked to "install this skill" from this link): run `claude plugin marketplace add OWNER/project-backups`, then `claude plugin install project-backups@project-backups`, then tell the user to restart Claude Code and run `/backup`.
 
 ## What gets backed up
 
@@ -66,7 +79,7 @@ Every backup repo also has a `RESTORE.md` with the same steps as plain commands,
 
 ## Commands
 
-Say these in Claude Code:
+Use the slash commands above, or say these in Claude Code:
 
 | Say | What happens |
 |---|---|

@@ -6,6 +6,8 @@ All notable changes are listed here. Versions follow [Semantic Versioning](https
 
 First public version.
 
+- Slash commands: `/backup`, `/schedule-backup`, `/restore`, `/backup-status`.
+
 - Daily backup on macOS of project folders, per-project Claude memory, global Claude Code setup (CLAUDE.md, agents, skills, commands, hooks, output styles, scheduled tasks, keybindings, plugin list) and redacted settings and MCP servers, to a private GitHub repo.
 - Setup asks for the GitHub account and backup time (default 8 PM), creates the private repo and a deploy key for that repo only.
 - Secret handling: file excludes, JSON redaction, a gitleaks scan before every commit, and a public-repo check before every push.
