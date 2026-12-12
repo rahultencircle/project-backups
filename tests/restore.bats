@@ -242,12 +242,16 @@ EOF
   old=$(( $(date +%s) - 3 * 86400 ))
   printf '%s|old|abc\n' "$old" > "$PB_DIR/_tools/last-success.txt"
   run bash "$PB_DIR/_tools/status.sh"
+  [ "$status" -eq 0 ]   # backups are off (no schedule): an old backup is expected, not stale
+  sed_i 's/^SCHEDULE_TIME=.*/SCHEDULE_TIME=21:30/' "$PB_DIR/_tools/config"
+  run bash "$PB_DIR/_tools/status.sh"
   [ "$status" -eq 2 ]
   [[ "$output" == *"STALE"* ]] || false
 }
 
 @test "status from the plugin offers an update only when the installed scripts are older" {
   v="$(sed -n 's/^PB_VERSION="\(.*\)"$/\1/p' "$SCRIPTS/common.sh")"
+  sed_i 's/^SCHEDULE_TIME=.*/SCHEDULE_TIME=21:30/' "$PB_DIR/_tools/config"
   run bash "$SCRIPTS/status.sh"
   [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
   sed_i 's/^VERSION=.*/VERSION=0.0.9/' "$PB_DIR/_tools/config"
@@ -258,6 +262,17 @@ EOF
   [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
   sed_i 's/^VERSION=.*/VERSION=9.9.9/' "$PB_DIR/_tools/config"
   run bash "$SCRIPTS/status.sh"
+  [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
+  sed_i 's/^VERSION=.*/VERSION=0.0.9/' "$PB_DIR/_tools/config"
+  # Not offered on a Mac that does not own the backups (a second Mac after a restore).
+  PB_LOCAL_STATE="$HOME/.config/other-computer" run bash "$SCRIPTS/status.sh"
+  [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
+  # Not offered once backups are stopped, and status does not call that a failure.
+  bash "$PB_DIR/_tools/schedule.sh" --remove >/dev/null
+  grep -q '^SCHEDULE_TIME=$' "$PB_DIR/_tools/config"
+  run bash "$SCRIPTS/status.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Schedule:     off"* ]] || false
   [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
 }
 
@@ -277,6 +292,17 @@ EOF
   [ -f "$HOME/.claude/projects/$enc_new/memory/MEMORY.md" ]
   [ "$(jq -r --arg p "$new" '.projects[$p].allowedTools[0]' "$HOME/.claude.json")" = "x" ]
   grep -qF "client-site|$new" "$PB_DIR/_tools/projects.txt"
+}
+
+@test "move-project says so when memory exists at both paths instead of claiming it moved" {
+  dt="$HOME/Desktop/Two Mem"; mkdir -p "$dt"
+  bash "$PB_DIR/_tools/register.sh" --path "$dt" >/dev/null
+  new="$HOME/Claude-Projects/Two Mem"
+  for p in "$dt" "$new"; do mkdir -p "$HOME/.claude/projects/$(printf '%s' "$p" | sed 's/[^A-Za-z0-9]/-/g')/memory"; done
+  PB_SKIP_PROCESS_CHECK=1 run bash "$PB_DIR/_tools/move-project.sh" --slug two-mem
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Memory was NOT moved"* ]] || false
+  [[ "$output" != *"memory and settings moved"* ]] || false
 }
 
 @test "prereqs reports tools and exits 0 when everything is present" {

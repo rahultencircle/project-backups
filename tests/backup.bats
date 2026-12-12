@@ -22,7 +22,7 @@ setup() { common_setup; }
   run run_setup
   [ "$status" -eq 0 ]
   [ -x "$PB_DIR/_tools/backup.sh" ]
-  grep -q '^SCHEDULE_TIME=21:30$' "$PB_DIR/_tools/config"
+  grep -q '^SCHEDULE_TIME=$' "$PB_DIR/_tools/config"   # --no-schedule means off
   grep -q "^REMOTE_URL=$REMOTE$" "$PB_DIR/_tools/config"
   [ -f "$PB_DIR/RESTORE.md" ] && grep -q 'test-user/claude-backups' "$PB_DIR/RESTORE.md"
   [ -f "$PB_DIR/MANUAL-BACKUP.md" ]
@@ -184,14 +184,18 @@ setup() { common_setup; }
   grep -q 'pushurl' "$PB_DIR/_tools/last-error.txt"
 }
 
-@test "a missing project folder fails loudly and pushes nothing" {
+@test "a missing project folder is reported but does not stop the other projects" {
   run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
-  bash "$PB_DIR/_tools/backup.sh"; h1="$(remote_head)"
-  mv "$PROJ" "$PROJ.moved"
+  other="$HOME/Work/Other"; mkdir -p "$other"; echo one > "$other/a.md"
+  bash "$PB_DIR/_tools/register.sh" --path "$other" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  mv "$PROJ" "$PROJ.moved"; echo two > "$other/b.md"
   run bash "$PB_DIR/_tools/backup.sh"
   [ "$status" -eq 1 ]
-  grep -q 'folder not found' "$PB_DIR/_tools/last-error.txt"
-  [ "$(remote_head)" = "$h1" ]
+  grep -q 'sample-project: folder not found' "$PB_DIR/_tools/last-error.txt"
+  d="$(remote_checkout)"
+  [ -f "$d/other/project/b.md" ]                # the other project was still backed up
+  [ -f "$d/sample-project/project/CLAUDE.md" ]  # the missing one keeps its last copy
 }
 
 @test "only one computer may back up into the repo" {
@@ -223,6 +227,9 @@ setup() { common_setup; }
   mk_repo "sites/clean [x]" remote
   mk_repo sites/dirty remote; echo change >> "$PROJ/sites/dirty/index.php"
   mk_repo sites/local
+  mk_repo sites/stashed remote; echo wip >> "$PROJ/sites/stashed/index.php"; git -C "$PROJ/sites/stashed" stash -q
+  mk_repo sites/detached remote; git -C "$PROJ/sites/detached" checkout -q --detach
+  echo more >> "$PROJ/sites/detached/index.php"; git -C "$PROJ/sites/detached" commit -qam detached
   run bash "$PB_DIR/_tools/backup.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"skipped sites/clean [x]"* ]] || false
@@ -230,6 +237,8 @@ setup() { common_setup; }
   [ ! -e "$d/sites/clean [x]" ]
   [ -f "$d/sites/dirty/index.php" ]
   [ -f "$d/sites/local/index.php" ]
+  [ -f "$d/sites/stashed/index.php" ]
+  [ -f "$d/sites/detached/index.php" ]
 }
 
 @test "a home folder copied to new hardware is refused" {

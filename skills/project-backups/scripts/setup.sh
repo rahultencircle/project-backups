@@ -222,7 +222,7 @@ prev_max="$(cfg MAX_FILE_SIZE)"
   printf 'REPO_NAME=%s\n' "$REPO_NAME"
   printf 'REMOTE_URL=%s\n' "$REMOTE_URL"
   printf 'BREW_PREFIX=%s\n' "$BREW_PREFIX"
-  printf 'SCHEDULE_TIME=%s\n' "$SCHEDULE_TIME"
+  if [ "$NO_SCHEDULE" = "1" ]; then printf 'SCHEDULE_TIME=\n'; else printf 'SCHEDULE_TIME=%s\n' "$SCHEDULE_TIME"; fi
   printf 'MAX_FILE_SIZE=%s\n' "${prev_max:-20m}"
   printf 'VERSION=%s\n' "$PB_VERSION"
 } > "$PB_CONFIG"

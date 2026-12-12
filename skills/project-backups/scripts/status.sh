@@ -10,15 +10,22 @@ set_path
 
 rc=0
 now="$(date +%s)"
+owner_here=0
+[ -f "$PB_TOOLS/machine.txt" ] && [ "$(cut -d'|' -f1 "$PB_TOOLS/machine.txt")" = "$(machine_id)" ] && owner_here=1
 # Run from the plugin (not the installed copy): say when the installed scripts are older.
+# Only where backups run: updating re-runs setup, which adds a push key and a schedule.
 inst="$(cfg VERSION)"
-if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ -n "$inst" ] && [ "$inst" != "$PB_VERSION" ] \
+if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ -n "$SCHEDULE_TIME" ] && [ "$owner_here" = "1" ] && [ -n "$inst" ] && [ "$inst" != "$PB_VERSION" ] \
    && [ "$(printf '%s\n%s\n' "$inst" "$PB_VERSION" | sort -V | tail -n1)" = "$PB_VERSION" ]; then
   say "UPDATE AVAILABLE: the nightly backup scripts are version $inst; this plugin is $PB_VERSION."
 fi
 say "Backup repo:  $REMOTE_URL"
-say "Schedule:     daily at ${SCHEDULE_TIME:-not set}"
-if have_launchctl; then
+if [ -z "$SCHEDULE_TIME" ]; then
+  say "Schedule:     off (backups run only by hand)"
+else
+  say "Schedule:     daily at $SCHEDULE_TIME"
+fi
+if [ -n "$SCHEDULE_TIME" ] && have_launchctl; then
   if launchctl print "gui/$(id -u)/$PB_LABEL" >/dev/null 2>&1; then say "Job loaded:   yes ($PB_LABEL)"; else say "Job loaded:   NO"; rc=2; fi
 fi
 
@@ -30,9 +37,9 @@ if [ -f "$PB_TOOLS/last-success.txt" ]; then
   esac
   age_h=$(( (now - ts) / 3600 ))
   say "Last success: $line (${age_h}h ago)"
-  if [ "$age_h" -ge 48 ]; then say "STALE: no successful backup in over 2 days."; rc=2; fi
+  if [ "$age_h" -ge 48 ] && [ -n "$SCHEDULE_TIME" ]; then say "STALE: no successful backup in over 2 days."; rc=2; fi
 else
-  say "Last success: never"; rc=2
+  say "Last success: never"; [ -z "$SCHEDULE_TIME" ] || rc=2
 fi
 
 if [ -s "$PB_TOOLS/last-error.txt" ]; then
@@ -40,8 +47,7 @@ if [ -s "$PB_TOOLS/last-error.txt" ]; then
 fi
 
 if [ -f "$PB_TOOLS/machine.txt" ]; then
-  owner="$(cut -d'|' -f1 "$PB_TOOLS/machine.txt")"
-  if [ "$owner" = "$(machine_id)" ]; then say "This computer: owns the backups"; else say "This computer: NOT the owner ($(cut -d'|' -f2 "$PB_TOOLS/machine.txt") is)"; fi
+  if [ "$owner_here" = "1" ]; then say "This computer: owns the backups"; else say "This computer: NOT the owner ($(cut -d'|' -f2 "$PB_TOOLS/machine.txt") is)"; fi
 fi
 
 say "Projects:"

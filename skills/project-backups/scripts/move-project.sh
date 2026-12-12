@@ -34,8 +34,14 @@ OLDENC="$(encode_path "$OLD")"; NEWENC="$(encode_path "$NEW")"
 mkdir -p "$PARENT"
 mv "$OLD" "$NEW"
 
-if [ -d "$HOME/.claude/projects/$OLDENC" ] && [ ! -e "$HOME/.claude/projects/$NEWENC" ]; then
-  mv "$HOME/.claude/projects/$OLDENC" "$HOME/.claude/projects/$NEWENC"
+mem_note="Claude Code memory and settings moved with it."
+if [ -d "$HOME/.claude/projects/$OLDENC" ]; then
+  if [ ! -e "$HOME/.claude/projects/$NEWENC" ]; then
+    mv "$HOME/.claude/projects/$OLDENC" "$HOME/.claude/projects/$NEWENC"
+  else
+    mem_note="Memory was NOT moved: both ~/.claude/projects/$OLDENC and ~/.claude/projects/$NEWENC exist. Merge them by hand."
+    warn "$mem_note"
+  fi
 fi
 
 if [ -f "$HOME/.claude.json" ] && jq -e --arg o "$OLD" '.projects[$o]' "$HOME/.claude.json" >/dev/null 2>&1; then
@@ -47,4 +53,4 @@ fi
 
 tmp="$(mktemp)"
 awk -F'|' -v s="$SLUG" -v d="$NEW" 'BEGIN{OFS="|"} $1==s{$2=d} {print}' "$PROJECTS" > "$tmp" && mv "$tmp" "$PROJECTS"
-say "Moved $OLD -> $NEW. Claude Code memory and settings moved with it. Open Claude Code in the new folder from now on."
+say "Moved $OLD -> $NEW. $mem_note Open Claude Code in the new folder from now on."

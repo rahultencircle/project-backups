@@ -33,7 +33,6 @@ while [ $# -gt 0 ]; do
     --clone) CLONE_USER="${2:-}"; shift 2 ;;
     --list) LIST=1; shift ;;
     --apply-secrets) APPLY=1; shift ;;
-    --repo) PB_DIR="${2:-}"; PB_TOOLS="$PB_DIR/_tools"; PB_CONFIG="$PB_TOOLS/config"; shift 2 ;;
     -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac

@@ -2,6 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.5] - 2026-12-12
+
+- Stopping backups now records the schedule as off. `/backup-status` shows "Schedule: off" instead of reporting a failure, and the update card no longer turns a stopped schedule back on.
+- The update card only appears on the Mac that owns the backups. Before, a second Mac after a restore could be offered it, and setup would add a push key before refusing.
+- A moved or missing project folder no longer stops the backup of the other projects. Its last copy stays, and the run is reported as failed so `/backup-status` shows it.
+- A git repo inside a project is copied, not skipped, when it has stashed work or commits on a detached HEAD.
+- `move-project.sh` says so when it could not move the memory folder, instead of reporting success.
+- Removed the unused `--repo` option from `restore.sh`.
+
 ## [0.1.4] - 2026-12-12
 
 - `/backup` and `/backup-status` check whether the nightly backup scripts are older than the installed plugin. If so, they ask before updating them by re-running setup. Nothing updates without your yes.

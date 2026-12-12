@@ -91,7 +91,7 @@ require_rsync
 rs() { local rc=0; "$RSYNC" "$@" || rc=$?; [ "$rc" -eq 0 ] || [ "$rc" -eq 24 ] || return "$rc"; }
 
 # ---- Projects ----
-SLUGS=()
+SLUGS=(); MISSING=()
 PROJECTS="$PB_TOOLS/projects.txt"
 touch "$PROJECTS"
 while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
@@ -99,7 +99,8 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
   case "$slug" in \#*) continue ;; esac
   valid_slug "$slug" || fail "Bad slug '$slug' in projects.txt"
   CURRENT_STEP="project $slug"
-  [ -d "$path" ] || fail "Project '$slug': folder not found: $path"
+  # A moved folder must not stop the other projects; its last copy stays and the run is reported as failed.
+  if [ ! -d "$path" ]; then warn "Project '$slug': folder not found: $path"; MISSING+=("$slug: folder not found: $path"); continue; fi
 
   extra=()
   if [ -f "$path/.backupignore" ]; then
@@ -114,8 +115,8 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
   while IFS= read -r g; do
     r="$(dirname "$g")"; rel="${r#"$path"/}"
     [ -n "$(git -C "$r" remote 2>/dev/null)" ] || continue
-    if [ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] || [ -n "$(git -C "$r" log --branches --not --remotes --oneline 2>/dev/null)" ]; then
-      warn "Project '$slug': $rel has uncommitted or unpushed work, so it is copied."; continue
+    if [ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] || [ -n "$(git -C "$r" log --branches HEAD --not --remotes --oneline 2>/dev/null)" ] || [ -n "$(git -C "$r" stash list 2>/dev/null)" ]; then
+      warn "Project '$slug': $rel has uncommitted, unpushed or stashed work, so it is copied."; continue
     fi
     extra+=("--exclude=/$(printf '%s' "$rel" | sed 's/[][*?\\]/\\&/g')/")
     say "Project '$slug': skipped $rel (a git repo with its own remote, nothing unpushed)."
@@ -282,5 +283,10 @@ fi
 CURRENT_STEP="finish"
 hash="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
 printf '%s|%s|%s\n' "$(date +%s)" "$(date '+%Y-%m-%d %H:%M:%S')" "$hash" > "$LAST_SUCCESS"
+if [ "${#MISSING[@]}" -gt 0 ]; then
+  { printf '%s | Backed up the other projects, but these folders are missing (moved or renamed?). Fix the path with register.sh --remove and --path:\n' "$(date '+%Y-%m-%d %H:%M:%S')"; printf '  %s\n' "${MISSING[@]}"; } > "$LAST_ERROR"
+  cat "$LAST_ERROR" >&2
+  exit 1
+fi
 rm -f "$LAST_ERROR"
 say "Backup OK at $(date '+%Y-%m-%d %H:%M') commit $hash (${#SLUGS[@]} project(s))."

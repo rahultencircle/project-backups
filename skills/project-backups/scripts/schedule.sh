@@ -45,6 +45,8 @@ retire_others() {
 if [ "$REMOVE" = "1" ]; then
   unload "$PB_LABEL"
   rm -f "$PLIST"
+  # An empty time means backups are off: status stops warning and no update re-enables them.
+  if [ -f "$PB_CONFIG" ]; then tmp="$(mktemp)"; grep -v '^SCHEDULE_TIME=' "$PB_CONFIG" > "$tmp" || true; printf 'SCHEDULE_TIME=\n' >> "$tmp"; mv "$tmp" "$PB_CONFIG"; fi
   say "Daily backup schedule removed."
   exit 0
 fi
