@@ -209,6 +209,29 @@ setup() { common_setup; }
   [ "$status" -eq 0 ]
 }
 
+@test "a git repo inside a project is skipped only when it is clean and pushed" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  mk_repo() {  # <folder> [with-remote]
+    mkdir -p "$PROJ/$1"; git -C "$PROJ/$1" init -q; echo code > "$PROJ/$1/index.php"
+    git -C "$PROJ/$1" add -A; git -C "$PROJ/$1" commit -qm init
+    if [ -n "${2:-}" ]; then
+      git init -q --bare "$BATS_TEST_TMPDIR/$(basename "$1").git"
+      git -C "$PROJ/$1" remote add origin "$BATS_TEST_TMPDIR/$(basename "$1").git"
+      git -C "$PROJ/$1" push -q origin HEAD:main; git -C "$PROJ/$1" fetch -q origin
+    fi
+  }
+  mk_repo "sites/clean [x]" remote
+  mk_repo sites/dirty remote; echo change >> "$PROJ/sites/dirty/index.php"
+  mk_repo sites/local
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"skipped sites/clean [x]"* ]]
+  d="$(remote_checkout)/sample-project/project"
+  [ ! -e "$d/sites/clean [x]" ]
+  [ -f "$d/sites/dirty/index.php" ]
+  [ -f "$d/sites/local/index.php" ]
+}
+
 @test "a home folder copied to new hardware is refused" {
   export PB_HW_ID=old-mac-hardware
   run_setup; bash "$PB_DIR/_tools/backup.sh" >/dev/null

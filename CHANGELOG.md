@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.2] - 2026-12-12
+
+- Git repos inside a project that have their own remote and nothing uncommitted or unpushed are skipped instead of copied. Before, a site repo inside a project was copied in full and its third-party code could stop the backup at the secret scan. A repo with local changes is still copied.
+
 ## [0.1.1] - 2026-12-12
 
 - Setup and restore use the GitHub CLI's active account instead of reading its token. If the active account is a different one, they stop and show the `gh auth login` or `gh auth switch` command to run.

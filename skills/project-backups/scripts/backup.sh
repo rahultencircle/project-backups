@@ -109,6 +109,18 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
     done < "$path/.backupignore"
   fi
 
+  # A git repo inside the project that is clean and fully pushed already has its
+  # code on its own remote: skip it. One with local changes is copied, so nothing is lost.
+  while IFS= read -r g; do
+    r="$(dirname "$g")"; rel="${r#"$path"/}"
+    [ -n "$(git -C "$r" remote 2>/dev/null)" ] || continue
+    if [ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] || [ -n "$(git -C "$r" log --branches --not --remotes --oneline 2>/dev/null)" ]; then
+      warn "Project '$slug': $rel has uncommitted or unpushed work, so it is copied."; continue
+    fi
+    extra+=("--exclude=/$(printf '%s' "$rel" | sed 's/[][*?\\]/\\&/g')/")
+    say "Project '$slug': skipped $rel (a git repo with its own remote, nothing unpushed)."
+  done < <(find "$path" -mindepth 2 -name node_modules -prune -o -name .git -print -prune 2>/dev/null)
+
   mkdir -p "$slug/project"
   rc=0
   rs -a --delete --delete-excluded --max-size="$MAX_FILE_SIZE" \

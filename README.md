@@ -52,7 +52,7 @@ Run `/backup` once in each project you want covered.
 | Your global setup | `CLAUDE.md`, agents, skills, commands, hooks, output styles, scheduled tasks, keybindings, plugin list, settings and user MCP servers (redacted), scripts your hooks call, a Brewfile | `~/.claude.json` as a whole, credentials, `~/.ssh` |
 | Notes for a fresh start | `RESUME.md` (where the project stands) and `SECRETS.md` (names of the secrets it needs, never values) in each project | |
 
-Your project's own code repo is not copied: it already lives on its own remote. `RESUME.md` says where.
+Git repos inside a project folder that have their own remote and nothing uncommitted or unpushed are skipped, since their code already lives on that remote (files they ignore, such as uploads, are skipped with them). A repo with local changes is copied like any other folder. `RESUME.md` says where each repo lives.
 
 ## Restore on a new Mac
 
