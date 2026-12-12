@@ -1,14 +1,18 @@
-# project-backups
+# project-backups: backup and restore for Claude Code
 
-**Daily backups of your Claude Code setup to your own private GitHub repo, and a guided restore that rebuilds it on another Mac.**
+**project-backups is an open-source Claude Code plugin that backs up your Claude Code setup every day to your own private GitHub repo, and restores it on another Mac with a guided, step-by-step restore.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Tests](https://github.com/rahultencircle/project-backups/actions/workflows/test.yml/badge.svg)](https://github.com/rahultencircle/project-backups/actions/workflows/test.yml)
 ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
 
-A Claude Code plugin with one skill. Run `/backup` once. Every evening your projects, their Claude memory, your agents, skills, hooks, settings and MCP servers go to a private repo on your GitHub account, with secrets stripped out. On a new Mac, run `/restore` and answer a few questions.
+It covers what Claude Code keeps outside your code's git repo: per-project memory, `CLAUDE.md`, agents, skills, slash commands, hooks, settings, MCP servers and scheduled tasks. Secrets are removed before anything is saved, and a secret scanner (gitleaks) checks every backup and every restore. Run `/backup` once; after that it runs every evening on its own. On a new Mac, run `/restore` and answer a few questions.
 
-## Why
+- **For:** anyone who uses Claude Code on a Mac and would lose real work with a lost, stolen or broken laptop.
+- **Runs on:** macOS (Apple Silicon or Intel), with Homebrew, Claude Code and a GitHub account.
+- **Made of:** plain bash scripts you can read, under the MIT license. No server or extra service: your data goes only to your own GitHub repo.
+
+## Why back up Claude Code?
 
 Claude Code keeps a lot of what makes it useful outside your project's git repo: per-project memory in `~/.claude/projects`, your agents and skills, hooks, settings, MCP servers and scheduled tasks. Lose the laptop and that work is gone, or it takes an afternoon to piece back together. Copying `~/.claude` to a cloud drive is not the answer, because it is full of tokens and conversation transcripts.
 
@@ -29,7 +33,7 @@ You can also tell Claude Code `install this skill: https://github.com/rahultenci
 
 Restart Claude Code after installing.
 
-**2. Use it.**
+**2. Use it.** Run `/backup` in a project.
 
 | Command | What it does |
 |---|---|
@@ -82,8 +86,9 @@ Use the slash commands above, or say these in Claude Code:
 | set up backups | One-time setup, or upgrade an earlier install in place |
 | add this project | Adds the current project and writes `RESUME.md` and `SECRETS.md` |
 | backup now | Runs a backup and links the commit |
-| backup status | Last success, any error, projects covered |
+| backup status | Last success, any error, projects covered, and an offer to update the nightly scripts after a plugin update |
 | change the backup time | Moves the daily run |
+| keep the last 30 backups | Keeps only the newest backups (off by default) |
 | restore my backups | Guided restore on this Mac |
 | make this Mac the one that backs up | Hands over from your old Mac after a real restore |
 | stop backups | Removes the schedule; the repo stays |
@@ -93,9 +98,10 @@ Use the slash commands above, or say these in Claude Code:
 - **Private repo, checked every time.** Before each push the script checks, without signing in, that GitHub does not show the repo publicly. If the repo is public, or the check can't tell, nothing is pushed.
 - **A key that can only touch this one repo.** Pushes use a dedicated SSH deploy key (`~/.ssh/claude_backups`, host alias `github-backups`). Your GitHub sign-in is used only during setup, to create the repo and add the key. The nightly job never uses it.
 - **Secrets are removed before anything is saved.** Files like `.env` and keys are excluded. In JSON config, values under `env` and `headers`, keys named like `token`, `password` or `api_key`, URLs with credentials or query strings, arguments after flags like `--api-key`, and strings that look like known token formats are replaced with `REDACTED`. Key names stay, so restore knows what to ask for.
-- **A secret scanner has the last word.** [gitleaks](https://github.com/gitleaks/gitleaks) scans every commit before it is made. A finding stops the backup and is reported by file, line and rule, never by value. An exception is only added when you say it is not a secret.
+- **A secret scanner has the last word, twice.** [gitleaks](https://github.com/gitleaks/gitleaks) scans every commit before it is made, and scans the backup again before a restore puts anything back. A finding stops the run and is reported by file, line and rule, never by value. An exception is only added when you say it is not a secret.
 - **One computer at a time.** The repo records which Mac backs up. A second Mac is refused until you hand over, so a test restore can never start pushing.
-- **Restore is read-only.** It never pushes, never touches deploy keys and never overwrites a file.
+- **Restore is read-only.** It never pushes, never touches deploy keys and never overwrites a file. MCP servers come back with their secrets left blank; you fill them from your password manager into one local file, so a token never passes through the repo or the chat.
+- **A stuck network can't stop backups for good.** The connection to GitHub gives up after about 30 seconds, so one bad night fails one run, which `/backup-status` reports.
 
 Turn on two-factor sign-in for the GitHub account that holds the backup: the repo has your project notes.
 
@@ -109,19 +115,53 @@ Everything is plain bash, readable in `skills/project-backups/scripts/`.
 
 ## FAQ
 
-**Why not Time Machine or iCloud?** Time Machine needs a disk and restores whole machines. iCloud syncs secrets and transcripts along with everything else. This keeps a small, readable, secret-free history you can restore one project at a time.
+### Where does Claude Code store its memory?
 
-**Is the backup scanned again on restore?** Yes. Before copying anything back, restore runs gitleaks over the projects and setup it is about to restore, and stops if it finds a possible secret, for example in history from before the backup-side scan. Findings you confirmed as false positives when backing up are allowed. You can restore anyway after checking.
+In `~/.claude/projects/<folder>/memory/`, where `<folder>` is your project's full path with `/` and other symbols turned into `-`. It is outside your project, so a normal git push of your code does not include it. project-backups copies it for each project and, on restore, puts it under the new path so Claude finds it again.
 
-**Does it keep every backup?** Yes, by default. Each backup is a git commit that stores only what changed, and every one stays restorable. To keep only the last N, say "keep the last 30 backups" or run `bash ~/claude-backups/_tools/schedule.sh --keep 30` (`--keep all` turns it off). Older backups are then removed from the history, on GitHub too, and can't be restored. GitHub may keep the removed data for a while, so this is not a way to remove a leaked secret.
+### How do I move Claude Code to a new Mac?
 
-**Does my Mac need to be on?** On or asleep at the backup time. If it was off, the backup runs at next login.
+Install Claude Code and this plugin on the new Mac, then run `/restore`. Choose **Real** to put projects back in their original folders, or **Test** to try it in `~/restore-test/` first while the old Mac keeps backing up. Then open Claude Code in a restored project and ask what it remembers.
 
-**Can my team use it?** Yes. Each person sets it up with their own GitHub account and gets their own private repo. For client work, consider an organization account so backups stay with the business.
+### Does it back up my MCP servers and settings?
 
-**I already built a backup like this by hand.** Say "set up backups". It finds `~/claude-backups` and upgrades in place: your repo, history, key and project list are kept, the scripts are replaced, and the old scheduled job is retired so only one runs.
+Yes. Project `.mcp.json`, project and user MCP servers from `~/.claude.json`, and `settings.json` files are saved with every secret value replaced by `REDACTED`. On restore, the servers are added back with `claude mcp add-json`; any server that needs a secret waits until you fill in its value.
 
-**Linux or Windows?** Not yet. The scripts use launchd and macOS paths.
+### Are my secrets or API keys ever uploaded?
+
+Not by design. `.env` files, keys and certificates are never copied, secret values in config are redacted, and gitleaks blocks any commit that still looks like it holds a secret. The repo must also be private: the backup checks that before every push and refuses if it is public.
+
+### What about my code repos inside a project?
+
+A git repo inside a project that has its own remote and nothing unpushed is skipped, because its code already lives on GitHub. The backup lists every such repo with its remote, and restore prints the `git clone` command for each one.
+
+### Why not Time Machine or iCloud?
+
+Time Machine needs a disk and restores whole machines. iCloud syncs secrets and transcripts along with everything else. This keeps a small, readable, secret-free history you can restore one project at a time.
+
+### Is the backup scanned again on restore?
+
+Yes. Before copying anything back, restore runs gitleaks over the projects and setup it is about to restore, and stops if it finds a possible secret, for example in history from before the backup-side scan. Findings you confirmed as false positives when backing up are allowed. You can restore anyway after checking.
+
+### Does it keep every backup?
+
+Yes, by default. Each backup is a git commit that stores only what changed, and every one stays restorable. To keep only the last N, say "keep the last 30 backups" or run `bash ~/claude-backups/_tools/schedule.sh --keep 30` (`--keep all` turns it off). Older backups are then removed from the history, on GitHub too, and can't be restored. GitHub may keep the removed data for a while, so this is not a way to remove a leaked secret.
+
+### Does my Mac need to be on?
+
+On or asleep at the backup time. If it was off, the backup runs at next login.
+
+### Can my team use it?
+
+Yes. Each person sets it up with their own GitHub account and gets their own private repo. For client work, consider an organization account so backups stay with the business.
+
+### I already built a backup like this by hand.
+
+Say "set up backups". It finds `~/claude-backups` and upgrades in place: your repo, history, key and project list are kept, the scripts are replaced, and the old scheduled job is retired so only one runs.
+
+### Does it work on Linux or Windows?
+
+Not yet. The scripts use launchd and macOS paths.
 
 ## Troubleshooting
 
