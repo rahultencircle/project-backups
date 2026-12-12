@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.10] - 2026-12-13
+
+- Backup and restore now share one function for dropping allowed findings, so they can never disagree about what is allowed.
+- `allow-finding.sh` and the restore stop message explain that an allowed finding is tied to its line number, and suggest `gitleaks:allow` on the line itself for files that change.
+- `prereqs.sh` no longer takes `--for`; setup and restore need the same tools.
+
 ## [0.1.9] - 2026-12-13
 
 - Restore now scans what it is about to put back with gitleaks and stops on a possible secret, naming file, line and rule but never the value. This covers history from before the backup-side scan or commits made by hand. False positives confirmed with `allow-finding.sh` are allowed, and `--allow-findings` restores anyway after a check. Thanks to a LinkedIn commenter for the suggestion.

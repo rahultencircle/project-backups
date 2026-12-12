@@ -16,3 +16,4 @@ touch "$PB_DIR/.gitleaksignore"
 if grep -qxF "$fp" "$PB_DIR/.gitleaksignore"; then say "Already allowed."; exit 0; fi
 printf '%s\n' "$fp" >> "$PB_DIR/.gitleaksignore"
 say "Allowed $fp. Run the backup again."
+say "This is tied to that line number. In a file that changes, put the text gitleaks:allow on the line itself instead (in Markdown: <!-- gitleaks:allow -->); that moves with the line."

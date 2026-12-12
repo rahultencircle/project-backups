@@ -21,7 +21,7 @@ Back up Claude Code projects and the user's Claude Code setup to a private GitHu
 
 ## Set up backups ("set up backups")
 
-1. Run `bash "$S/prereqs.sh" --for setup`.
+1. Run `bash "$S/prereqs.sh"`.
    - Homebrew missing: show the Terminal line it prints; the user runs it (it asks for their Mac password).
    - Tools missing: card **"Install the missing tools?"** with the exact `brew install ...` line in the question. Options: `Install now (Recommended)`, `I'll do it myself`. On the first, run the line.
    - No GitHub account signed in: the user runs `gh auth login --hostname github.com --git-protocol https --web` in Terminal, then says done.
@@ -72,7 +72,7 @@ Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting
 
 Works on a Mac that has only Claude Code and this plugin. Run every step yourself; stop only for the person-only steps named here.
 
-1. Run `bash "$S/prereqs.sh" --for restore` and handle it as in setup step 1.
+1. Run `bash "$S/prereqs.sh"` and handle it as in setup step 1.
 2. If `~/claude-backups` does not exist yet: card **"Which GitHub account has your backups?"** with the signed-in accounts as options, then run `bash "$S/restore.sh" --clone <account> --list`. On exit 3, the user signs in to GitHub with the Terminal line it prints, then rerun.
 3. Run `bash "$S/restore.sh" --list` and show the projects with their last backup dates.
 4. One AskUserQuestion call with up to four questions:
@@ -81,7 +81,7 @@ Works on a Mac that has only Claude Code and this plugin. Run every step yoursel
    - **Global setup** (header `Setup`): "Also restore your global Claude Code setup? Agents, skills, commands, hooks, scheduled tasks, global CLAUDE.md, settings and MCP servers. Anything already on this Mac is kept." Options: `Yes (Recommended)`, `No`.
    - **Reinstall** (header `Reinstall`, multiSelect): "Also reinstall these on this Mac? Leave both unticked to skip." Options: `Claude Code plugins`, `Homebrew apps from your Brewfile`.
    The answers are the user's yes for what they pick, including installs.
-5. Run `bash "$S/restore.sh" --mode test|real` with `--all` or one `--project <slug>` per pick, plus `--global`, `--install-plugins`, `--brew` as chosen. It never overwrites files and never pushes. It first scans what it will restore for secrets; if it stops with `Possible secrets in the backup`, show the file, line and rule (never a value) and card **"The backup has possible secrets at <file>, line <n>. Restore anyway?"** Options: `Stop, I'll check them (Recommended)`, `Restore anyway`. Only on the second, rerun with `--allow-findings`. If a destination is not empty it stops: card with `Restore into another folder` (rerun that project with `--to "<folder>"`) and `Skip this project`.
+5. Run `bash "$S/restore.sh" --mode test|real` with `--all` or one `--project <slug>` per pick, plus `--global`, `--install-plugins`, `--brew` as chosen. It never overwrites files and never pushes. It first scans what it will restore for secrets; if it stops with `Possible secrets in the backup`, show the file, line and rule (never a value) and card **"The backup has possible secrets at <file>, line <n>. Restore anyway?"** Options: `Stop, I'll check them (Recommended)`, `Restore anyway`. Only on the second, rerun with `--allow-findings`. If the person says a line is not a secret and its file changes often, suggest adding `gitleaks:allow` to that line in the project (in Markdown: `<!-- gitleaks:allow -->`), which stays with the line, unlike an allowed fingerprint. If a destination is not empty it stops: card with `Restore into another folder` (rerun that project with `--to "<folder>"`) and `Skip this project`.
 6. **Secrets**: if the final checklist names `~/claude-restore-secrets.txt`, run `open -e ~/claude-restore-secrets.txt`. Tell the user: fill each line after the `=` from their password manager, save, close, then say "secrets filled". Then run `bash "$S/restore.sh" --apply-secrets`, which puts each value in place and adds the waiting MCP servers. Empty lines can be filled later the same way.
 7. Tell the user to open Claude Code in each restored folder and run `/mcp` to sign in to any OAuth servers, and `/memory` to see the memory is there. `RESUME.md` replaces the old conversation history.
 8. **Real mode only**: card **"Make this Mac the one that backs up?"** Options: `Not yet (Recommended)`, `Yes, my old Mac has stopped backing up`. Only on the second, run `bash "$S/setup.sh" --user <account> --time <time from ~/claude-backups/_tools/config> --take-over`, then tell the user to delete the old Mac's deploy key on GitHub (repo Settings > Deploy keys). Two computers must never back up the same repo.

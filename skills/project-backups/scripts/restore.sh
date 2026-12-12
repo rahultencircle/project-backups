@@ -156,8 +156,6 @@ fi
 if [ "$ALLOW_FINDINGS" != "1" ]; then
   command -v gitleaks >/dev/null 2>&1 || need_action "Install gitleaks first (brew install gitleaks): restore scans your backup before putting it back."
   targets=("${SLUGS[@]}"); [ "$GLOBAL" = "0" ] || targets+=(_global)
-  allowed='[]'   # jq prints [] even when it fails on a missing file, so test for the file first
-  [ ! -f "$PB_DIR/.gitleaksignore" ] || allowed="$(jq -R -s 'split("\n") | map(select(length > 0 and (startswith("#") | not)))' "$PB_DIR/.gitleaksignore")"
   found=""
   for t in "${targets[@]}"; do
     [ -d "$PB_DIR/$t" ] || continue
@@ -165,13 +163,13 @@ if [ "$ALLOW_FINDINGS" != "1" ]; then
     rc=0; (cd "$PB_DIR" && gitleaks dir --no-banner --redact --report-format json --report-path "$rep" "$t" >/dev/null 2>&1) || rc=$?
     [ "$rc" -eq 0 ] && continue
     [ -s "$rep" ] || die "The secret scan (gitleaks) failed to run (exit $rc)."
-    # Findings a person confirmed as false positives when backing up are allowed here too.
-    found="$found$(jq -r --argjson ok "$allowed" '.[] | select(.Fingerprint as $f | ($ok | index($f)) | not) | "  \(.File):\(.StartLine) rule=\(.RuleID)\n"' "$rep")"
+    drop_allowed "$rep"   # false positives confirmed when backing up are allowed here too
+    found="$found$(jq -r '.[] | "  \(.File):\(.StartLine) rule=\(.RuleID)\n"' "$rep")"
   done
   rm -f "$STATE/scan.json"
   if [ -n "$found" ]; then
     printf 'Possible secrets in the backup (values not shown):\n%s' "$found" >&2
-    need_action "Nothing was restored. Check those lines. To restore anyway, rerun with --allow-findings."
+    need_action "Nothing was restored. Check those lines. To restore anyway, rerun with --allow-findings. A line you allowed before may have moved: an allowed finding is tied to its line number."
   fi
 fi
 

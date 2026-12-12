@@ -47,6 +47,16 @@ new_mac() {
   [ -f "$HOME/restore-test/sample-project/notes/example.md" ]
 }
 
+@test "a line marked gitleaks:allow passes the backup and the restore scan" {
+  printf 'token = "%s" <!-- gitleaks:allow -->\n' "$FAKE_GH_TOKEN" > "$PROJ/notes/marked.md"
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 0 ]
+  new_mac
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/restore-test/sample-project/notes/marked.md" ]
+}
+
 @test "list shows projects with their last backup time" {
   new_mac
   run bash "$PB_DIR/_tools/restore.sh" --list
@@ -335,7 +345,7 @@ EOF
 }
 
 @test "prereqs reports tools and exits 0 when everything is present" {
-  run bash "$SCRIPTS/prereqs.sh" --for restore
+  run bash "$SCRIPTS/prereqs.sh"
   echo "$output"
   [ "$status" -eq 0 ] || [[ "$output" == *"gh: MISSING"* ]]
   [[ "$output" == *"rsync: ok"* ]] || false

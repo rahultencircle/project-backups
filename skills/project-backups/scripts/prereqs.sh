@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check what this Mac needs before setup or restore, in one go.
-#   prereqs.sh [--for setup|restore]
+#   prereqs.sh
 # Prints one line per tool, the single command that installs what's missing,
 # and the GitHub accounts gh is signed in to. Exit 0 all present, 3 something missing.
 set -euo pipefail
@@ -9,7 +9,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-# --for setup|restore is accepted; both now need the same tools.
 
 BREW_PREFIX=""
 if is_macos; then
