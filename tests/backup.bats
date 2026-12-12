@@ -15,7 +15,7 @@ setup() { common_setup; }
 @test "setup refuses a local remote unless explicitly allowed" {
   PB_ALLOW_LOCAL_REMOTE=0 run run_setup
   [ "$status" -eq 1 ]
-  [[ "$output" == *"tests only"* ]]
+  [[ "$output" == *"tests only"* ]] || false
 }
 
 @test "setup installs tools, config, docs and owner" {
@@ -36,7 +36,7 @@ setup() { common_setup; }
   run_setup
   run bash "$PB_DIR/_tools/register.sh" --path "$PROJ"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"look like secrets"* ]]
+  [[ "$output" == *"look like secrets"* ]] || false
   run bash "$PB_DIR/_tools/backup.sh"
   echo "$output"
   [ "$status" -eq 0 ]
@@ -87,7 +87,7 @@ setup() { common_setup; }
   h1="$(remote_head)"
   run bash "$PB_DIR/_tools/backup.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"No changes"* ]]
+  [[ "$output" == *"No changes"* ]] || false
   [ "$(remote_head)" = "$h1" ]
 }
 
@@ -225,7 +225,7 @@ setup() { common_setup; }
   mk_repo sites/local
   run bash "$PB_DIR/_tools/backup.sh"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"skipped sites/clean [x]"* ]]
+  [[ "$output" == *"skipped sites/clean [x]"* ]] || false
   d="$(remote_checkout)/sample-project/project"
   [ ! -e "$d/sites/clean [x]" ]
   [ -f "$d/sites/dirty/index.php" ]

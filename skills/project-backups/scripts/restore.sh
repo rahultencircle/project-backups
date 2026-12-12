@@ -294,12 +294,17 @@ fi
 
 step "Final checklist"
 n_secrets="$(grep -c ' = $' "$SECRETS_FILE" || true)"
+n_entries="$(grep -c ' | .* =' "$SECRETS_FILE" || true)"
 for s in "${SUMMARY[@]}"; do say "    restored: $s"; done
 if [ "$n_secrets" -gt 0 ]; then
   say "    SECRETS: $n_secrets value(s) to fill in: $SECRETS_FILE"
   say "    then run: bash \"$PB_TOOLS/restore.sh\" --apply-secrets"
+elif [ "$n_entries" -gt 0 ]; then
+  # Every value is filled in but not applied yet: keep the file, never lose typed secrets.
+  say "    SECRETS: all values are filled in. Apply them with: bash \"$PB_TOOLS/restore.sh\" --apply-secrets"
 else
-  rm -f "$SECRETS_FILE"
+  # Nothing needs a secret, so no MCP server is waiting: remove the working copies too.
+  rm -f "$SECRETS_FILE" "$STATE"/mcp-*.json "$STATE"/*.dir
   say "    no secrets to fill in"
 fi
 say "    open Claude Code in each restored folder and run /mcp to sign in to any OAuth servers"

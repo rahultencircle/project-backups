@@ -22,7 +22,7 @@ new_mac() {
   new_mac
   run bash "$PB_DIR/_tools/restore.sh" --list
   [ "$status" -eq 0 ]
-  [[ "$output" == *"sample-project | $BATS_TEST_TMPDIR/home/Work/Sample Project | 20"* ]]
+  [[ "$output" == *"sample-project | $BATS_TEST_TMPDIR/home/Work/Sample Project | 20"* ]] || false
 }
 
 @test "restore without the backup asks for --clone" {
@@ -30,7 +30,7 @@ new_mac() {
   export PB_DIR="$HOME/claude-backups" PB_LOCAL_STATE="$HOME/.config/project-backups"
   run bash "$SCRIPTS/restore.sh" --list
   [ "$status" -eq 3 ]
-  [[ "$output" == *"--clone"* ]]
+  [[ "$output" == *"--clone"* ]] || false
 }
 
 @test "--clone uses the active gh account and stops if it is another one" {
@@ -48,11 +48,11 @@ EOF
   chmod +x "$HOME/.local/bin/gh"
   FAKE_GH_LOGIN=someone-else run bash "$SCRIPTS/restore.sh" --clone test-user --list
   [ "$status" -eq 3 ]
-  [[ "$output" == *"active account is 'someone-else'"* ]]
+  [[ "$output" == *"active account is 'someone-else'"* ]] || false
   [ ! -d "$PB_DIR" ]
   FAKE_GH_LOGIN=Test-User run bash "$SCRIPTS/restore.sh" --clone test-user --list
   [ "$status" -eq 0 ]
-  [[ "$output" == *"sample-project |"* ]]
+  [[ "$output" == *"sample-project |"* ]] || false
 }
 
 @test "test-mode restore: files, memory at the right path, secrets file, never pushes" {
@@ -61,7 +61,7 @@ EOF
   run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --global
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"[1/3] Restoring 'sample-project'"* ]]
+  [[ "$output" == *"[1/3] Restoring 'sample-project'"* ]] || false
   dest="$HOME/restore-test/sample-project"
   [ -f "$dest/CLAUDE.md" ] && [ -f "$dest/notes/today.md" ]
   enc="$(printf '%s' "$dest" | sed 's/[^A-Za-z0-9]/-/g')"
@@ -119,12 +119,36 @@ EOF
   [ "$(jq -r 'has("acme")' "$dest/.mcp.json")" = "false" ]
 }
 
+@test "a restore with no secrets leaves no secrets file or working copies behind" {
+  new_mac
+  rm -f "$PB_DIR/sample-project/"{mcp-project,claude-settings,claude-settings.local,mcp-local}.json
+  echo '{}' > "$PB_DIR/_global/mcp-user.json"; echo '{}' > "$PB_DIR/_global/settings.json"
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --global
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"no secrets to fill in"* ]] || false
+  [ ! -e "$HOME/claude-restore-secrets.txt" ]
+  [ -z "$(ls -A "$PB_LOCAL_STATE/restore")" ]
+}
+
+@test "filled-in secrets survive a second restore before they are applied" {
+  new_mac
+  bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --global >/dev/null
+  sf="$HOME/claude-restore-secrets.txt"
+  sed_i 's/ = $/ = typed-value/' "$sf"
+  # A second restore that needs no secrets of its own.
+  rm -f "$PB_DIR/sample-project/"{mcp-project,claude-settings,claude-settings.local,mcp-local}.json
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --to "$HOME/second-copy"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"all values are filled in"* ]] || false
+  grep -q 'typed-value' "$sf"
+}
+
 @test "restore never overwrites a non-empty folder" {
   new_mac
   mkdir -p "$HOME/restore-test/sample-project"; echo keep > "$HOME/restore-test/sample-project/mine.txt"
   run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
   [ "$status" -eq 1 ]
-  [[ "$output" == *"not empty"* ]]
+  [[ "$output" == *"not empty"* ]] || false
   [ "$(cat "$HOME/restore-test/sample-project/mine.txt")" = keep ]
 }
 
@@ -138,7 +162,7 @@ EOF
   [ "$status" -eq 0 ]
   [ -f "$HOME/Work/Sample Project/CLAUDE.md" ]
   grep -qF "sample-project|$HOME/Work/Sample Project" "$PB_DIR/_tools/projects.txt"
-  [[ "$output" == *"--take-over"* ]]
+  [[ "$output" == *"--take-over"* ]] || false
   [ -d "$old_home/Work/Sample Project" ]
 }
 
@@ -178,8 +202,8 @@ EOF
   run bash "$SCRIPTS/setup.sh" --user test-user --time 20:00 --local-remote "$REMOTE"
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Upgrading in place"* ]]
-  [[ "$output" == *"Upgrade complete"* ]]
+  [[ "$output" == *"Upgrading in place"* ]] || false
+  [[ "$output" == *"Upgrade complete"* ]] || false
   [ -f "$PB_DIR/_tools/config" ]
   [ "$(grep -cF 'echo old' "$PB_DIR/_tools/backup.sh")" -eq 0 ]
   [ ! -e "$PB_DIR/_tools/SETUP-PROMPT.md" ]
@@ -195,13 +219,13 @@ EOF
 
 @test "register is idempotent, picks unique names, and respects an existing backup section" {
   run bash "$PB_DIR/_tools/register.sh" --path "$PROJ"
-  [[ "$output" == *"Already registered"* ]]
+  [[ "$output" == *"Already registered"* ]] || false
   [ "$(grep -c 'project-backups:start' "$PROJ/CLAUDE.md")" -eq 1 ]
   other="$HOME/Other/Sample Project"; mkdir -p "$other"
   printf '## Backup\nRun ~/claude-backups/_tools/backup.sh after the daily update.\n' > "$other/CLAUDE.md"
   run bash "$PB_DIR/_tools/register.sh" --path "$other"
-  [[ "$output" == *"'sample-project-2'"* ]]
-  [[ "$output" == *"already has a backup section"* ]]
+  [[ "$output" == *"'sample-project-2'"* ]] || false
+  [[ "$output" == *"already has a backup section"* ]] || false
   [ "$(grep -cF 'project-backups:start' "$other/CLAUDE.md")" -eq 0 ]
   run bash "$PB_DIR/_tools/register.sh" --path "$HOME"
   [ "$status" -eq 1 ]
@@ -214,12 +238,12 @@ EOF
   run bash "$PB_DIR/_tools/status.sh"
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"sample-project"*"memory found"* ]]
+  [[ "$output" == *"sample-project"*"memory found"* ]] || false
   old=$(( $(date +%s) - 3 * 86400 ))
   printf '%s|old|abc\n' "$old" > "$PB_DIR/_tools/last-success.txt"
   run bash "$PB_DIR/_tools/status.sh"
   [ "$status" -eq 2 ]
-  [[ "$output" == *"STALE"* ]]
+  [[ "$output" == *"STALE"* ]] || false
 }
 
 @test "move-project moves the folder, its Claude memory and settings entry" {
@@ -228,7 +252,7 @@ EOF
   mkdir -p "$HOME/.claude/projects/$enc_old/memory"; echo m > "$HOME/.claude/projects/$enc_old/memory/MEMORY.md"
   jq --arg p "$dt" '.projects[$p] = {allowedTools: ["x"]}' "$HOME/.claude.json" > "$HOME/.cj" && mv "$HOME/.cj" "$HOME/.claude.json"
   run bash "$PB_DIR/_tools/register.sh" --path "$dt"
-  [[ "$output" == *"protects"* ]]
+  [[ "$output" == *"protects"* ]] || false
   PB_SKIP_PROCESS_CHECK=1 run bash "$PB_DIR/_tools/move-project.sh" --slug client-site
   echo "$output"
   [ "$status" -eq 0 ]
@@ -244,7 +268,7 @@ EOF
   run bash "$SCRIPTS/prereqs.sh" --for restore
   echo "$output"
   [ "$status" -eq 0 ] || [[ "$output" == *"gh: MISSING"* ]]
-  [[ "$output" == *"rsync: ok"* ]]
+  [[ "$output" == *"rsync: ok"* ]] || false
 }
 
 @test "upgrade converts a bare-path project list and refuses one it can't read" {
@@ -258,6 +282,6 @@ EOF
   printf 'sample-project,%s\n' "$PROJ" > "$PB_DIR/_tools/projects.txt"
   run bash "$SCRIPTS/setup.sh" --user test-user --time 20:00 --local-remote "$REMOTE" --no-schedule
   [ "$status" -eq 1 ]
-  [[ "$output" == *"not in the form name|/full/path"* ]]
+  [[ "$output" == *"not in the form name|/full/path"* ]] || false
   [ ! -f "$PB_DIR/_tools/config" ]
 }

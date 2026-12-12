@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.3] - 2026-12-12
+
+- Restore no longer leaves an empty `mcp-user.json` in its working folder when there are no secrets to fill in.
+- Restore keeps a secrets file whose values are all filled in but not yet applied, instead of deleting it on the next restore.
+- Tests: every `[[ ... ]]` check now fails the test when it should. With the bash 3.2 that ships on macOS, a failing `[[ ]]` was silently ignored.
+
 ## [0.1.2] - 2026-12-12
 
 - Git repos inside a project that have their own remote and nothing uncommitted or unpushed are skipped instead of copied. Before, a site repo inside a project was copied in full and its third-party code could stop the backup at the secret scan. A repo with local changes is still copied.
