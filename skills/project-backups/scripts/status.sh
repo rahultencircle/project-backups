@@ -12,7 +12,7 @@ rc=0
 now="$(date +%s)"
 say "Backup repo:  $REMOTE_URL"
 say "Schedule:     daily at ${SCHEDULE_TIME:-not set}"
-if is_macos && command -v launchctl >/dev/null 2>&1; then
+if have_launchctl; then
   if launchctl print "gui/$(id -u)/$PB_LABEL" >/dev/null 2>&1; then say "Job loaded:   yes ($PB_LABEL)"; else say "Job loaded:   NO"; rc=2; fi
 fi
 

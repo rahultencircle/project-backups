@@ -22,6 +22,8 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 need_action() { printf 'ACTION NEEDED: %s\n' "$*" >&2; exit 3; }
 
 is_macos() { [ "$(uname -s)" = "Darwin" ]; }
+# PB_NO_LAUNCHCTL=1 (tests): never load or query a real launchd job.
+have_launchctl() { [ "${PB_NO_LAUNCHCTL:-0}" != "1" ] && is_macos && command -v launchctl >/dev/null 2>&1; }
 
 # Read KEY=value lines from the config file. No eval, no sourcing.
 cfg() {
