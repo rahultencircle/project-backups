@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "description": "Daily backup of your Claude Code projects, memory and setup to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac.",
   "author": {
-    "name": "OWNER"
+    "name": "rahultencircle"
   },
-  "homepage": "https://github.com/OWNER/project-backups",
-  "repository": "https://github.com/OWNER/project-backups",
+  "homepage": "https://github.com/rahultencircle/project-backups",
+  "repository": "https://github.com/rahultencircle/project-backups",
   "license": "MIT",
   "keywords": [
     "backup",

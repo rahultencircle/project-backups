@@ -3,7 +3,7 @@
 **Daily backups of your Claude Code setup to your own private GitHub repo, and a guided restore that rebuilds it on another Mac.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Tests](https://github.com/OWNER/project-backups/actions/workflows/test.yml/badge.svg)](https://github.com/OWNER/project-backups/actions/workflows/test.yml)
+[![Tests](https://github.com/rahultencircle/project-backups/actions/workflows/test.yml/badge.svg)](https://github.com/rahultencircle/project-backups/actions/workflows/test.yml)
 ![macOS](https://img.shields.io/badge/platform-macOS-lightgrey)
 
 A Claude Code plugin with one skill. Run `/backup` once. Every evening your projects, their Claude memory, your agents, skills, hooks, settings and MCP servers go to a private repo on your GitHub account, with secrets stripped out. On a new Mac, run `/restore` and answer a few questions.
@@ -21,13 +21,13 @@ Requirements: macOS (Apple Silicon or Intel), [Homebrew](https://brew.sh), Claud
 **1. Install.** Tell Claude Code:
 
 ```
-install this skill: https://github.com/OWNER/project-backups
+install this skill: https://github.com/rahultencircle/project-backups
 ```
 
 Or run it yourself:
 
 ```
-/plugin marketplace add OWNER/project-backups
+/plugin marketplace add rahultencircle/project-backups
 /plugin install project-backups@project-backups
 ```
 
@@ -44,7 +44,7 @@ Restart Claude Code after installing.
 
 Run `/backup` once in each project you want covered.
 
-> **Note for Claude** (when asked to "install this skill" from this link): run `claude plugin marketplace add OWNER/project-backups`, then `claude plugin install project-backups@project-backups`, then tell the user to restart Claude Code and run `/backup`.
+> **Note for Claude** (when asked to "install this skill" from this link): run `claude plugin marketplace add rahultencircle/project-backups`, then `claude plugin install project-backups@project-backups`, then tell the user to restart Claude Code and run `/backup`.
 
 ## What gets backed up
 
@@ -137,17 +137,9 @@ Everything is plain bash, readable in `skills/project-backups/scripts/`.
 
 Say "stop backups", or run `bash ~/claude-backups/_tools/uninstall.sh`. The repo and its history stay on GitHub. Then remove the plugin with `/plugin uninstall project-backups`.
 
-## Development
+## Contributing
 
-```bash
-brew install bats-core shellcheck jq rsync gitleaks
-bats tests/
-shellcheck skills/project-backups/scripts/*.sh
-```
-
-The tests run every script end to end against a fake home folder and a local repo standing in for GitHub, including planted secrets that must never reach the repo.
-
-Issues and pull requests are welcome. Please open an issue before large changes.
+See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security issue, see [SECURITY.md](SECURITY.md).
 
 ## License
 

@@ -4,7 +4,7 @@
 
 PB_VERSION="0.1.0"
 # Set to the public repo URL when publishing.
-PB_HOMEPAGE="https://github.com/OWNER/project-backups"
+PB_HOMEPAGE="https://github.com/rahultencircle/project-backups"
 PB_DIR="${PB_DIR:-$HOME/claude-backups}"
 PB_TOOLS="$PB_DIR/_tools"
 PB_CONFIG="$PB_TOOLS/config"
