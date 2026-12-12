@@ -18,6 +18,35 @@ new_mac() {
   git clone -q "$REMOTE" "$PB_DIR"
 }
 
+@test "restore scans the backup first and stops on a secret in older history" {
+  new_mac
+  # A secret committed by hand, outside the backup script's scan.
+  printf 'token = "%s"\n' "$FAKE_GH_TOKEN" > "$PB_DIR/sample-project/project/notes/leak.md"
+  git -C "$PB_DIR" add -A; git -C "$PB_DIR" commit -qm "hand-made commit"
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"sample-project/project/notes/leak.md:1"* ]] || false
+  [[ "$output" != *"$FAKE_GH_TOKEN"* ]] || false
+  [ ! -e "$HOME/restore-test/sample-project" ]
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project --allow-findings
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/restore-test/sample-project/notes/leak.md" ]
+}
+
+@test "a false positive allowed at backup time does not stop the restore" {
+  printf 'token = "%s"\n' "$FAKE_GH_TOKEN" > "$PROJ/notes/example.md"
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null 2>&1 || true
+  fp="$(grep -o 'fingerprint=[^ ]*' "$PB_DIR/_tools/last-error.txt" | head -n1 | cut -d= -f2-)"
+  [ -n "$fp" ]
+  bash "$PB_DIR/_tools/allow-finding.sh" "$fp" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  new_mac
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ -f "$HOME/restore-test/sample-project/notes/example.md" ]
+}
+
 @test "list shows projects with their last backup time" {
   new_mac
   run bash "$PB_DIR/_tools/restore.sh" --list

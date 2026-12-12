@@ -262,7 +262,8 @@ else
   # Done here as well as by gitleaks, because older gitleaks versions ignore that file when scanning staged changes.
   remaining=0
   if [ "$rc" -ne 0 ] && [ -s "$report" ]; then
-    allowed="$(jq -R -s 'split("\n") | map(select(length > 0 and (startswith("#") | not)))' "$PB_DIR/.gitleaksignore" 2>/dev/null || echo '[]')"
+    allowed='[]'   # jq prints [] even when it fails on a missing file, so test for the file first
+    [ ! -f "$PB_DIR/.gitleaksignore" ] || allowed="$(jq -R -s 'split("\n") | map(select(length > 0 and (startswith("#") | not)))' "$PB_DIR/.gitleaksignore")"
     jq --argjson ok "$allowed" '[.[] | select(.Fingerprint as $f | ($ok | index($f)) | not)]' "$report" > "$report.tmp" && mv "$report.tmp" "$report"
     remaining="$(jq 'length' "$report")"
     [ "$remaining" -eq 0 ] && rc=0

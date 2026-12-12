@@ -9,8 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-FOR="setup"
-[ "${1:-}" = "--for" ] && FOR="${2:-setup}"
+# --for setup|restore is accepted; both now need the same tools.
 
 BREW_PREFIX=""
 if is_macos; then
@@ -27,8 +26,7 @@ if is_macos; then
 fi
 set_path
 
-tools="git jq gh"
-[ "$FOR" = "setup" ] && tools="$tools gitleaks"
+tools="git jq gh gitleaks"   # restore scans the backup too
 missing=""
 for t in $tools; do
   if command -v "$t" >/dev/null 2>&1; then say "$t: ok"; else say "$t: MISSING"; missing="$missing $t"; fi

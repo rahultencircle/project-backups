@@ -5,6 +5,7 @@
 #   restore.sh --list                                  projects in the backup
 #   restore.sh --mode test|real (--all | --project <slug> [--project <slug>...])
 #              [--global] [--install-plugins] [--brew] [--to <folder>] [--clone <github-user>]
+#              [--allow-findings]   restore even if the secret scan finds something
 #   restore.sh --apply-secrets                         after filling the secrets file
 #
 # test: restores into ~/restore-test/<slug>/ (safe on any computer; the old one keeps backing up)
@@ -19,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Claude Code and Homebrew tools may not be on PATH in every shell.
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-MODE=""; ALL=0; TO=""; GLOBAL=0; PLUGINS=0; BREWB=0; CLONE_USER=""; LIST=0; APPLY=0
+ALLOW_FINDINGS=0; MODE=""; ALL=0; TO=""; GLOBAL=0; PLUGINS=0; BREWB=0; CLONE_USER=""; LIST=0; APPLY=0
 SLUGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -33,7 +34,8 @@ while [ $# -gt 0 ]; do
     --clone) CLONE_USER="${2:-}"; shift 2 ;;
     --list) LIST=1; shift ;;
     --apply-secrets) APPLY=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
+    --allow-findings) ALLOW_FINDINGS=1; shift ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
 done
@@ -147,6 +149,31 @@ if [ "$ALL" = "1" ]; then
 fi
 [ "${#SLUGS[@]}" -gt 0 ] || die "Pick projects with --project <slug> or --all. See --list."
 [ -z "$TO" ] || [ "${#SLUGS[@]}" -eq 1 ] || die "--to works with one project only"
+
+# ---- Secret scan of what is about to be restored ----
+# Backups are scanned before every commit, but older history (from before that
+# scan, or a commit made by hand) may still hold a secret. Check before copying.
+if [ "$ALLOW_FINDINGS" != "1" ]; then
+  command -v gitleaks >/dev/null 2>&1 || need_action "Install gitleaks first (brew install gitleaks): restore scans your backup before putting it back."
+  targets=("${SLUGS[@]}"); [ "$GLOBAL" = "0" ] || targets+=(_global)
+  allowed='[]'   # jq prints [] even when it fails on a missing file, so test for the file first
+  [ ! -f "$PB_DIR/.gitleaksignore" ] || allowed="$(jq -R -s 'split("\n") | map(select(length > 0 and (startswith("#") | not)))' "$PB_DIR/.gitleaksignore")"
+  found=""
+  for t in "${targets[@]}"; do
+    [ -d "$PB_DIR/$t" ] || continue
+    rep="$STATE/scan.json"; rm -f "$rep"
+    rc=0; (cd "$PB_DIR" && gitleaks dir --no-banner --redact --report-format json --report-path "$rep" "$t" >/dev/null 2>&1) || rc=$?
+    [ "$rc" -eq 0 ] && continue
+    [ -s "$rep" ] || die "The secret scan (gitleaks) failed to run (exit $rc)."
+    # Findings a person confirmed as false positives when backing up are allowed here too.
+    found="$found$(jq -r --argjson ok "$allowed" '.[] | select(.Fingerprint as $f | ($ok | index($f)) | not) | "  \(.File):\(.StartLine) rule=\(.RuleID)\n"' "$rep")"
+  done
+  rm -f "$STATE/scan.json"
+  if [ -n "$found" ]; then
+    printf 'Possible secrets in the backup (values not shown):\n%s' "$found" >&2
+    need_action "Nothing was restored. Check those lines. To restore anyway, rerun with --allow-findings."
+  fi
+fi
 
 STEPS=$(( ${#SLUGS[@]} + GLOBAL + PLUGINS + BREWB + 1 ))
 STEP=0

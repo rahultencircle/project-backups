@@ -111,6 +111,8 @@ Everything is plain bash, readable in `skills/project-backups/scripts/`.
 
 **Why not Time Machine or iCloud?** Time Machine needs a disk and restores whole machines. iCloud syncs secrets and transcripts along with everything else. This keeps a small, readable, secret-free history you can restore one project at a time.
 
+**Is the backup scanned again on restore?** Yes. Before copying anything back, restore runs gitleaks over the projects and setup it is about to restore, and stops if it finds a possible secret, for example in history from before the backup-side scan. Findings you confirmed as false positives when backing up are allowed. You can restore anyway after checking.
+
 **Does it keep every backup?** Yes, by default. Each backup is a git commit that stores only what changed, and every one stays restorable. To keep only the last N, say "keep the last 30 backups" or run `bash ~/claude-backups/_tools/schedule.sh --keep 30` (`--keep all` turns it off). Older backups are then removed from the history, on GitHub too, and can't be restored. GitHub may keep the removed data for a while, so this is not a way to remove a leaked secret.
 
 **Does my Mac need to be on?** On or asleep at the backup time. If it was off, the backup runs at next login.

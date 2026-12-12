@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.9] - 2026-12-13
+
+- Restore now scans what it is about to put back with gitleaks and stops on a possible secret, naming file, line and rule but never the value. This covers history from before the backup-side scan or commits made by hand. False positives confirmed with `allow-finding.sh` are allowed, and `--allow-findings` restores anyway after a check. Thanks to a LinkedIn commenter for the suggestion.
+- `prereqs.sh --for restore` now also checks for gitleaks.
+- Fixed reading `.gitleaksignore` when the file does not exist: the allowed list came out invalid. The backup still blocked on findings, but only by accident.
+
 ## [0.1.8] - 2026-12-12
 
 - The backup's connection to GitHub now gives up after about 30 seconds to connect or 60 seconds of silence, and never waits for a prompt. Before, a dropped connection could hang the scheduled run for hours, and macOS starts no new run while one hangs, so backups stopped silently.
