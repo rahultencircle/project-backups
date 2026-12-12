@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.16] - 2026-12-13
+
+- The skill's memory-folder naming rule now matches the code exactly: only A to Z, a to z and 0 to 9 are kept, so accented letters also become `-`. Before, a folder name like "Café Notes" could get its memory moved to a name Claude Code never looks at.
+
 ## [0.1.15] - 2026-12-13
 
 - After a project folder is moved in Finder, the skill now offers to move its Claude memory to the new folder path before backing up again. Before, the next backup found no memory for the new path and dropped it from the latest copy (it stayed on the Mac and in history).
