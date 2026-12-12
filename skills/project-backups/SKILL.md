@@ -1,6 +1,6 @@
 ---
 name: project-backups
-description: Daily backup of your Claude Code setup on macOS (project folders, CLAUDE.md, per-project memory, agents, skills, commands, hooks, scheduled tasks, redacted settings and MCP servers) to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac. Use when the user asks to set up backups, add this project to backups, back up now, check backup status, change the backup time, keep only the last N backups, stop backups, or restore their backups or a project on a new or second computer.
+description: Daily backup of your Claude Code setup on macOS (project folders, CLAUDE.md, per-project memory, agents, skills, commands, hooks, scheduled tasks, redacted settings and MCP servers) to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac. Use when the user asks to set up backups, add this project to backups, back up now, check backup status, change the backup time, keep only the last N backups, stop backups, or restore their backups or a project on a new or second computer. Also use it when they ask how to move or migrate Claude Code to a new Mac, worry about losing their Claude memory or setup if the laptop dies, or ask whether last night's backup worked, even if they don't say "backup".
 license: MIT
 compatibility: macOS with Homebrew (Apple Silicon or Intel). Uses git, jq, rsync 3, gitleaks and gh; the scripts say what to install.
 ---
@@ -9,15 +9,23 @@ compatibility: macOS with Homebrew (Apple Silicon or Intel). Uses git, jq, rsync
 
 Back up Claude Code projects and the user's Claude Code setup to a private GitHub repo they own, and rebuild the same setup on another Mac.
 
-## Rules
+## How it works
 
-- **Always run the bundled scripts. Never rewrite them, inline their logic, or "fix" them on the fly.** If a script fails, show its message and stop.
-- Scripts: `S="${CLAUDE_SKILL_DIR}/scripts"`. After setup, the scheduled job runs copies in `~/claude-backups/_tools/`.
-- **Exit code 3 means a person must do one thing first.** Show that one step exactly as the script printed it, wait for them to say it's done, then run the same command again.
-- **Ask every choice with the AskUserQuestion tool**, as cards, using the options below with the recommended one first. Put all independent questions of a step in one AskUserQuestion call. If the tool is not available, ask the same question in one line with the options.
-- Print each script's progress lines (`[2/4] ...`) as they come, so the user can follow along.
-- Quote every path; many contain spaces.
-- **Secrets never go through the chat.** Never ask for a secret value, never repeat one, and if the user pastes one, tell them to put it in the secrets file instead.
+Knowing the moving parts makes the right move obvious when something unexpected comes up.
+
+- **The scripts do all the work.** You run them, read their output and ask the user's choices. They are tested together: their locking, secret redaction and privacy checks only hold if they run as written.
+- **One Mac owns the backups.** It holds `~/claude-backups` (a clone of the private repo) and a daily launchd job that runs `~/claude-backups/_tools/backup.sh`. Any other Mac may restore, but must not back up into the same repo, or the two would overwrite each other's history.
+- **Two copies of the scripts.** The plugin's own copy is `S="${CLAUDE_SKILL_DIR}/scripts"`. Setup installs a copy into `~/claude-backups/_tools/` for the nightly job. They can differ after a plugin update, which is what the **Update check** is for.
+- **Secrets never enter the repo or the chat.** Files like `.env` are skipped, secret values in config become `REDACTED`, and gitleaks scans every backup and every restore. On restore, missing values go in one local file the user fills from their password manager.
+
+## Working with the scripts
+
+- **Run the bundled scripts; don't rewrite them, inline their logic or patch them on the fly.** If a script fails, show its message and stop. A hand-made workaround can skip the secret scan or the privacy check without anyone noticing.
+- **Exit code 3 means a person must do one thing first** (sign in, add a key, install a tool). Show that one step exactly as the script printed it, wait for them to say it's done, then run the same command again.
+- **Ask every choice as a card** with the AskUserQuestion tool, using the options below with the recommended one first, and put a step's independent questions in one call. Cards are quicker to answer and show what each choice does. Without the tool, ask the same question in one line with the options.
+- **Show progress lines** (`[2/4] ...`) as they come, so the user can follow a long run.
+- **Quote every path**; many contain spaces.
+- **Never ask for, repeat or handle a secret value.** If the user pastes one, tell them to put it in the secrets file instead. The chat is not a safe place for it.
 
 ## Set up backups ("set up backups")
 
@@ -33,12 +41,12 @@ Back up Claude Code projects and the user's Claude Code setup to a private GitHu
    - Exit 3 asking for a deploy key: show the key and the link it prints; the user adds it, then rerun.
    - Exit 3 saying another computer owns the repo: card **"Make this Mac the one that backs up?"** Options: `No, keep the other Mac (Recommended)`, `Yes, the other Mac has stopped`. Only on the second, rerun with `--take-over`.
 4. If the current folder is a project (not the home folder), do **Add this project** below without asking.
-5. Run the first backup (**Back up now**). Finish with one line: the time it runs, the repo link, and a reminder to turn on two-factor sign-in for that GitHub account.
+5. Run the first backup (**Back up now**). Finish with one line: the time it runs, the repo link, and a reminder to turn on two-factor sign-in for that GitHub account (the repo holds their project notes).
 
 ## Add this project ("add this project")
 
 1. Run `bash ~/claude-backups/_tools/register.sh --path "<project folder>"`. It adds the project, creates `RESUME.md` and `SECRETS.md`, and adds a short Backup section to the project's `CLAUDE.md`. Say so in one line; if the user doesn't want the section, rerun with `--no-claude-md`.
-2. Fill in `RESUME.md` from what you know of the project. Put secret **names** in `SECRETS.md`, never values.
+2. Fill in `RESUME.md` from what you know of the project: on a new Mac it stands in for the old conversation history. Put secret **names** in `SECRETS.md`, never values.
 3. Pass on what the script reports in one or two lines: secrets that will be redacted, skipped files.
 4. If it says the project is in a folder macOS protects (`~/Desktop`, `~/Documents`, `~/Downloads`): card **"<project> is in <folder>, which the nightly job can't read yet."** Options:
    - `Give access (Recommended)`: the user opens System Settings > Privacy & Security > Full Disk Access, clicks +, presses Cmd+Shift+G, types `/bin/bash`, and turns it on.
@@ -53,24 +61,26 @@ Claude files that live outside projects (for example another tool's config): con
 2. Run `bash ~/claude-backups/_tools/backup.sh`.
 3. Report in one line: projects backed up and `https://github.com/<account>/claude-backups/commit/<hash>` (hash is the last field of `_tools/last-success.txt`).
 4. If the secret scan blocked it, show file, line and rule from `_tools/last-error.txt` (never the value). Card **"The backup stopped at a possible secret in <file>, line <n>."** Options: `I'll remove it`, `Skip that file from now on` (add its path, relative to the project, as a line in the project's `.backupignore`), `It's not a secret`. Only on the last, run `bash ~/claude-backups/_tools/allow-finding.sh "<fingerprint>"`. Then run the backup again.
+5. If it reports a project folder as missing, the other projects were still backed up. Ask where the folder is now, then run `register.sh --remove <slug>` and `register.sh --path "<new folder>"`, and back up again. Its memory stays under the old path unless the folder was moved with `move-project.sh`.
+6. If it warns that a code repo with uncommitted, unpushed or stashed work is excluded, say plainly that this work is in no backup, and suggest committing and pushing it in that repo.
 
 ## Update check
 
-Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting with `UPDATE AVAILABLE`, the nightly job still runs older scripts. Card **"Update the nightly backup scripts to <plugin version>?"** Options: `Update now (Recommended)`, `Not now`. On the first, run `bash "$S/setup.sh" --user <GITHUB_USER> --time <SCHEDULE_TIME>`, both read from `~/claude-backups/_tools/config`, and say in one line that the scripts are updated (setup also runs one backup straight away). Never update without the person's yes.
+Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting with `UPDATE AVAILABLE`, the nightly job still runs older scripts. Card **"Update the nightly backup scripts to <plugin version>?"** Options: `Update now (Recommended)`, `Not now`. On the first, run `bash "$S/setup.sh" --user <GITHUB_USER> --time <SCHEDULE_TIME>`, both read from `~/claude-backups/_tools/config`, and say in one line that the scripts are updated (setup also runs one backup straight away). Only update on the person's yes: it re-runs setup on their machine.
 
 ## Status, time, stop
 
-- **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error.
+- **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error. "Schedule: off" means the user stopped backups on purpose, not a failure.
 - **Change the time**: the same time card as setup, then `bash ~/claude-backups/_tools/schedule.sh --time <HH:MM>`.
 - **Keep only the last N backups** ("keep the last 30 backups"): card **"Keep only the last <N> backups? Older backups are removed from the history, on GitHub too, and can't be restored."** Options: `Keep every backup (Recommended)`, `Keep the last <N>`. Only on the second, run `bash ~/claude-backups/_tools/schedule.sh --keep <N>`. To undo for future backups: `--keep all`.
 - **Stop backups on this Mac**: confirm with a card (`Keep backing up (Recommended)`, `Stop`), then `bash ~/claude-backups/_tools/uninstall.sh`. The repo and its history stay.
 - **Remove a project**: `bash ~/claude-backups/_tools/register.sh --remove <slug>`.
-- **"make this Mac the one that backs up"**: restore step 8.
+- **"make this Mac the one that backs up"**: restore step 9.
 - **"move this project"**: the `Move the project` option in Add this project, step 4.
 
 ## Restore ("restore my backups", "restore <project>")
 
-Works on a Mac that has only Claude Code and this plugin. Run every step yourself; stop only for the person-only steps named here.
+Works on a Mac that has only Claude Code and this plugin. Run every step yourself; stop only for the person-only steps named here. Restore never overwrites files and never pushes, so a test restore is always safe.
 
 1. Run `bash "$S/prereqs.sh"` and handle it as in setup step 1.
 2. If `~/claude-backups` does not exist yet: card **"Which GitHub account has your backups?"** with the signed-in accounts as options, then run `bash "$S/restore.sh" --clone <account> --list`. On exit 3, the user signs in to GitHub with the Terminal line it prints, then rerun.
@@ -81,14 +91,19 @@ Works on a Mac that has only Claude Code and this plugin. Run every step yoursel
    - **Global setup** (header `Setup`): "Also restore your global Claude Code setup? Agents, skills, commands, hooks, scheduled tasks, global CLAUDE.md, settings and MCP servers. Anything already on this Mac is kept." Options: `Yes (Recommended)`, `No`.
    - **Reinstall** (header `Reinstall`, multiSelect): "Also reinstall these on this Mac? Leave both unticked to skip." Options: `Claude Code plugins`, `Homebrew apps from your Brewfile`.
    The answers are the user's yes for what they pick, including installs.
-5. Run `bash "$S/restore.sh" --mode test|real` with `--all` or one `--project <slug>` per pick, plus `--global`, `--install-plugins`, `--brew` as chosen. It never overwrites files and never pushes. It first scans what it will restore for secrets; if it stops with `Possible secrets in the backup`, show the file, line and rule (never a value) and card **"The backup has possible secrets at <file>, line <n>. Restore anyway?"** Options: `Stop, I'll check them (Recommended)`, `Restore anyway`. Only on the second, rerun with `--allow-findings`. If the person says a line is not a secret and its file changes often, suggest adding `gitleaks:allow` to that line in the project (in Markdown: `<!-- gitleaks:allow -->`), which stays with the line, unlike an allowed fingerprint. If a destination is not empty it stops: card with `Restore into another folder` (rerun that project with `--to "<folder>"`) and `Skip this project`.
+5. Run `bash "$S/restore.sh" --mode test|real` with `--all` or one `--project <slug>` per pick, plus `--global`, `--install-plugins`, `--brew` as chosen. It can stop in two ways:
+   - **`Possible secrets in the backup`**: it scans what it is about to restore first, because old history may hold a secret the backup scan never re-checked. Show the file, line and rule (never a value), then card **"The backup has possible secrets at <file>, line <n>. Restore anyway?"** Options: `Stop, I'll check them (Recommended)`, `Restore anyway`. Only on the second, rerun with `--allow-findings`. If the person says a line is not a secret and its file changes often, suggest adding `gitleaks:allow` to that line in the project (in Markdown: `<!-- gitleaks:allow -->`): unlike an allowed fingerprint, it stays with the line when the file changes.
+   - **A destination is not empty**: card with `Restore into another folder` (rerun that project with `--to "<folder>"`) and `Skip this project`.
 6. **Secrets**: if the final checklist names `~/claude-restore-secrets.txt`, run `open -e ~/claude-restore-secrets.txt`. Tell the user: fill each line after the `=` from their password manager, save, close, then say "secrets filled". Then run `bash "$S/restore.sh" --apply-secrets`, which puts each value in place and adds the waiting MCP servers. Empty lines can be filled later the same way.
-7. Tell the user to open Claude Code in each restored folder and run `/mcp` to sign in to any OAuth servers, and `/memory` to see the memory is there. `RESUME.md` replaces the old conversation history.
-8. **Real mode only**: card **"Make this Mac the one that backs up?"** Options: `Not yet (Recommended)`, `Yes, my old Mac has stopped backing up`. Only on the second, run `bash "$S/setup.sh" --user <account> --time <time from ~/claude-backups/_tools/config> --take-over`, then tell the user to delete the old Mac's deploy key on GitHub (repo Settings > Deploy keys). Two computers must never back up the same repo.
+7. **Code repos**: the backup skips code repos that already live on GitHub, so the final checklist may list them. Show them, then card **"Clone the code repos that were left out of the backup?"** Options: `Clone now (Recommended)`, `Later` (the commands stay in the checklist). On the first, run each `git clone` line; report one that fails for lack of GitHub access rather than retrying it. For a repo that came back as plain files, tell the user to clone it elsewhere and copy their changed files over.
+8. Tell the user to open Claude Code in each restored folder, exactly that folder because memory is tied to the folder path, run `/mcp` to sign in to any OAuth servers, and ask Claude "what do you remember about this project?" to check the memory loaded. `RESUME.md` replaces the old conversation history.
+9. **Real mode only**: card **"Make this Mac the one that backs up?"** Options: `Not yet (Recommended)`, `Yes, my old Mac has stopped backing up`. Only on the second, run `bash "$S/setup.sh" --user <account> --time <time from ~/claude-backups/_tools/config> --take-over`, then tell the user to delete the old Mac's deploy key on GitHub (repo Settings > Deploy keys), so the old Mac can no longer push.
 
-## Never
+## Lines not to cross
 
-- Never make the backup repo public, push anywhere but the configured remote, or bypass the secret scan.
-- Never copy `~/.claude.json` whole, credentials, `~/.ssh`, `.env` files or conversation transcripts into the backup.
-- Never add a secret-scan exception without the user's own yes for that finding.
-- Never set up the schedule or push from a Mac where the user chose a test restore.
+Each of these protects the user's private data or their only copy of it:
+
+- Don't make the backup repo public, push anywhere but the configured remote, or bypass the secret scan. The repo holds their project notes and memory.
+- Don't copy `~/.claude.json` whole, credentials, `~/.ssh`, `.env` files or conversation transcripts into the backup: they hold tokens.
+- Don't add a secret-scan exception without the user's own yes for that finding. Only they can tell a real key from a look-alike.
+- Don't set up the schedule or push from a Mac where the user chose a test restore. Two Macs pushing to one repo overwrite each other.

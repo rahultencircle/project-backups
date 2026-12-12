@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.14] - 2026-12-13
+
+- Skill rewrite: a short "How it works" section, the reasons behind each rule, and a wider description so it also helps with moving Claude Code to a new Mac or checking last night's backup.
+- After a backup, Claude explains a moved project folder and code repos whose unsaved work is in no backup.
+- On restore, Claude offers to clone the code repos listed in the checklist, and checks memory by asking Claude in the exact restored folder instead of `/memory`.
+
 ## [0.1.13] - 2026-12-13
 
 - The "restore by hand" steps in `RESTORE.md` and the missing-tools message in `restore.sh` now include gitleaks, which restore needs since 0.1.9.
