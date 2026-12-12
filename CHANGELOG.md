@@ -14,4 +14,4 @@ First public version.
 - One computer backs up at a time; a second Mac is refused until it takes over.
 - Guided restore with choice cards: test or real, all or some projects, global setup, plugins and Brewfile. Missing secrets are collected in one file and applied in one step.
 - Upgrade in place from a hand-built `~/claude-backups` install: repo, history, key and project list kept, old scheduled job retired.
-- End-to-end tests with bats, and a side-by-side comparison script.
+- End-to-end tests with bats.
