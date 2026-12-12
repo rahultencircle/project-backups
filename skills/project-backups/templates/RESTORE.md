@@ -24,7 +24,7 @@ Claude checks the tools, downloads this backup and asks a few questions as cards
 ## By hand, without Claude
 
 ```bash
-brew install jq rsync gh
+brew install jq rsync gh gitleaks
 gh auth login --hostname github.com --git-protocol https --web     # sign in as {{GITHUB_USER}}
 gh repo clone {{GITHUB_USER}}/{{REPO_NAME}} ~/claude-backups
 bash ~/claude-backups/_tools/restore.sh --list

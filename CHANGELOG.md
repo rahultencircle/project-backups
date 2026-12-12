@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.13] - 2026-12-13
+
+- The "restore by hand" steps in `RESTORE.md` and the missing-tools message in `restore.sh` now include gitleaks, which restore needs since 0.1.9.
+
 ## [0.1.12] - 2026-12-13
 
 - `repos.txt` now lists every code repo with a remote inside a project, including ones copied because they have local changes. Restore says where a copied repo came from, since it comes back as plain files without git history, and prints `git clone` for the skipped ones as before.

@@ -126,7 +126,7 @@ fi
 BREW_PREFIX="$(cfg BREW_PREFIX)"
 if is_macos && [ -z "$BREW_PREFIX" ]; then BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"; fi
 set_path
-command -v jq >/dev/null 2>&1 || need_action "Install tools first: brew install jq rsync gh"
+command -v jq >/dev/null 2>&1 || need_action "Install tools first: brew install jq rsync gh gitleaks"
 require_rsync
 PROJECTS="$PB_TOOLS/projects.txt"
 [ -f "$PROJECTS" ] || die "No projects.txt in the backup."
