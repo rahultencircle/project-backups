@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.8] - 2026-12-12
+
+- The backup's connection to GitHub now gives up after about 30 seconds to connect or 60 seconds of silence, and never waits for a prompt. Before, a dropped connection could hang the scheduled run for hours, and macOS starts no new run while one hangs, so backups stopped silently.
+
 ## [0.1.7] - 2026-12-12
 
 - New option to keep only the last N backups: `schedule.sh --keep N` (or say "keep the last N backups"). Off by default, so every backup is kept. When set, older backups are removed from the history after the newest one is safely on GitHub, the kept ones keep their original dates, and a refused trim (for example a protected branch) keeps everything and does not fail the backup.

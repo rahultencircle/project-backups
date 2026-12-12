@@ -25,6 +25,9 @@ die() { fail "$*"; }
 load_config
 set_path
 cd "$PB_DIR"
+# A dropped connection or a prompt must end the run, not hang it: while one run hangs,
+# launchd starts no new ones. Fail after ~30s to connect or ~60s of silence instead.
+export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 on_err() { printf '%s | failed during: %s (line %s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$CURRENT_STEP" "$1" > "$LAST_ERROR"; }
 trap 'on_err $LINENO' ERR
 
