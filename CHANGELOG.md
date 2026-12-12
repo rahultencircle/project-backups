@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.1] - 2026-12-12
+
+- Setup and restore use the GitHub CLI's active account instead of reading its token. If the active account is a different one, they stop and show the `gh auth login` or `gh auth switch` command to run.
+
 ## [0.1.0] - 2026-12-12
 
 First public version.
