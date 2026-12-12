@@ -145,12 +145,9 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
     [ "$rc" -eq 23 ] && fail "Project '$slug': could not read some files (rsync 23). On macOS this usually means the scheduled job lacks access to ~/Desktop, ~/Documents or ~/Downloads."
     fail "Project '$slug': rsync failed with code $rc"
   fi
-  # Record every repo with a remote that is not in this backup, so restore can say how to get it back.
-  : > "$slug/repos.txt"
-  for line in ${repos[@]+"${repos[@]}"}; do
-    [ -e "$slug/project/${line%%|*}" ] || printf '%s\n' "$line" >> "$slug/repos.txt"
-  done
-  [ -s "$slug/repos.txt" ] || rm -f "$slug/repos.txt"
+  # Record every repo with a remote, so restore can say where each came from: the backup
+  # never holds a .git folder, so even a copied repo comes back without its history.
+  if [ "${#repos[@]}" -gt 0 ]; then printf '%s\n' "${repos[@]}" > "$slug/repos.txt"; else rm -f "$slug/repos.txt"; fi
   # Report what actually happened: .backupignore or a default rule may have excluded it.
   for rel in ${dirty[@]+"${dirty[@]}"}; do
     if [ -e "$slug/project/$rel" ]; then

@@ -59,11 +59,13 @@ new_mac() {
 
 @test "restore prints how to get back the code repos the backup skipped" {
   new_mac
-  printf 'sites/shop|https://example.invalid/shop.git\n' > "$PB_DIR/sample-project/repos.txt"
+  printf 'sites/shop|https://example.invalid/shop.git\nnotes|https://example.invalid/notes.git\n' > "$PB_DIR/sample-project/repos.txt"
   git -C "$PB_DIR" add -A; git -C "$PB_DIR" commit -qm "repos list"
   run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
   [ "$status" -eq 0 ]
   [[ "$output" == *"git clone https://example.invalid/shop.git \"$HOME/restore-test/sample-project/sites/shop\""* ]] || false
+  # A repo that was copied (here: notes) comes back as plain files; say where it came from instead.
+  [[ "$output" == *"notes came back as plain files with your local changes, without git history. Clone https://example.invalid/notes.git elsewhere"* ]] || false
 }
 
 @test "list shows projects with their last backup time" {

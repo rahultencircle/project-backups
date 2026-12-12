@@ -249,7 +249,8 @@ setup() { common_setup; }
   # Repos not in the backup are listed with their remote, never with a login in the URL.
   grep -qxF 'sites/clean [x]|https://example.invalid/clean.git' "$d/../repos.txt"
   grep -q '^sites/ignored|' "$d/../repos.txt"
-  run grep -q 'sites/dirty\|sites/local\|tok3n' "$d/../repos.txt"; [ "$status" -eq 1 ]
+  grep -q '^sites/dirty|' "$d/../repos.txt"                # copied, but listed: its git history is not in the backup
+  run grep -q 'sites/local\|tok3n' "$d/../repos.txt"; [ "$status" -eq 1 ]   # no remote, and never a login
 }
 
 @test "KEEP_BACKUPS keeps only the last N backups, with their dates, and an old clone follows" {

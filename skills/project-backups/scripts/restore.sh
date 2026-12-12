@@ -249,7 +249,12 @@ restore_one() {
   # Code repos the backup skipped because they live on their own remote.
   if [ -f "$src/repos.txt" ]; then
     while IFS='|' read -r rel url || [ -n "$rel" ]; do
-      [ -n "$rel" ] && [ -n "$url" ] && CLONES+=("git clone $url \"$dest/$rel\"")
+      [ -n "$rel" ] && [ -n "$url" ] || continue
+      if [ -e "$dest/$rel" ]; then
+        CLONES+=("$rel came back as plain files with your local changes, without git history. Clone $url elsewhere and copy them over.")
+      else
+        CLONES+=("git clone $url \"$dest/$rel\"")
+      fi
     done < "$src/repos.txt"
   fi
   SUMMARY+=("$slug -> $dest")
@@ -327,7 +332,7 @@ n_secrets="$(grep -c ' = $' "$SECRETS_FILE" || true)"
 n_entries="$(grep -c ' | .* =' "$SECRETS_FILE" || true)"
 for s in "${SUMMARY[@]}"; do say "    restored: $s"; done
 if [ "${#CLONES[@]}" -gt 0 ]; then
-  say "    code repos not in the backup (they live on their own remote); get them back with:"
+  say "    code repos (the backup never holds their git history):"
   for c in "${CLONES[@]}"; do say "      $c"; done
 fi
 if [ "$n_secrets" -gt 0 ]; then

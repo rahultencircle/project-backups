@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.12] - 2026-12-13
+
+- `repos.txt` now lists every code repo with a remote inside a project, including ones copied because they have local changes. Restore says where a copied repo came from, since it comes back as plain files without git history, and prints `git clone` for the skipped ones as before.
+
 ## [0.1.11] - 2026-12-13
 
 - The backup records every code repo inside a project that it left out (skipped because it is on its own remote, or excluded), with its remote URL, in `<project>/repos.txt`. Any login in the URL is removed first. Restore prints the `git clone` command for each one in its final checklist.
