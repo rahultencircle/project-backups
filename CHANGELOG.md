@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.15] - 2026-12-13
+
+- After a project folder is moved in Finder, the skill now offers to move its Claude memory to the new folder path before backing up again. Before, the next backup found no memory for the new path and dropped it from the latest copy (it stayed on the Mac and in history).
+
 ## [0.1.14] - 2026-12-13
 
 - Skill rewrite: a short "How it works" section, the reasons behind each rule, and a wider description so it also helps with moving Claude Code to a new Mac or checking last night's backup.
