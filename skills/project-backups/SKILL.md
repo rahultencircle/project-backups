@@ -54,9 +54,13 @@ Claude files that live outside projects (for example another tool's config): con
 3. Report in one line: projects backed up and `https://github.com/<account>/claude-backups/commit/<hash>` (hash is the last field of `_tools/last-success.txt`).
 4. If the secret scan blocked it, show file, line and rule from `_tools/last-error.txt` (never the value). Card **"The backup stopped at a possible secret in <file>, line <n>."** Options: `I'll remove it`, `Skip that file from now on` (add its path, relative to the project, as a line in the project's `.backupignore`), `It's not a secret`. Only on the last, run `bash ~/claude-backups/_tools/allow-finding.sh "<fingerprint>"`. Then run the backup again.
 
+## Update check
+
+Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting with `UPDATE AVAILABLE`, the nightly job still runs older scripts. Card **"Update the nightly backup scripts to <plugin version>?"** Options: `Update now (Recommended)`, `Not now`. On the first, run `bash "$S/setup.sh" --user <GITHUB_USER> --time <SCHEDULE_TIME>`, both read from `~/claude-backups/_tools/config`, and say in one line that the scripts are updated (setup also runs one backup straight away). Never update without the person's yes.
+
 ## Status, time, stop
 
-- **"backup status"**: run `bash ~/claude-backups/_tools/status.sh` and summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error.
+- **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error.
 - **Change the time**: the same time card as setup, then `bash ~/claude-backups/_tools/schedule.sh --time <HH:MM>`.
 - **Stop backups on this Mac**: confirm with a card (`Keep backing up (Recommended)`, `Stop`), then `bash ~/claude-backups/_tools/uninstall.sh`. The repo and its history stay.
 - **Remove a project**: `bash ~/claude-backups/_tools/register.sh --remove <slug>`.

@@ -246,6 +246,21 @@ EOF
   [[ "$output" == *"STALE"* ]] || false
 }
 
+@test "status from the plugin offers an update only when the installed scripts are older" {
+  v="$(sed -n 's/^PB_VERSION="\(.*\)"$/\1/p' "$SCRIPTS/common.sh")"
+  run bash "$SCRIPTS/status.sh"
+  [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
+  sed_i 's/^VERSION=.*/VERSION=0.0.9/' "$PB_DIR/_tools/config"
+  run bash "$SCRIPTS/status.sh"
+  [[ "$output" == *"UPDATE AVAILABLE: the nightly backup scripts are version 0.0.9; this plugin is $v."* ]] || false
+  # The installed copy never offers it, and a newer install is not "updated" backwards.
+  run bash "$PB_DIR/_tools/status.sh"
+  [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
+  sed_i 's/^VERSION=.*/VERSION=9.9.9/' "$PB_DIR/_tools/config"
+  run bash "$SCRIPTS/status.sh"
+  [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
+}
+
 @test "move-project moves the folder, its Claude memory and settings entry" {
   dt="$HOME/Desktop/Client Site"; mkdir -p "$dt"; echo hi > "$dt/a.md"
   enc_old="$(printf '%s' "$dt" | sed 's/[^A-Za-z0-9]/-/g')"

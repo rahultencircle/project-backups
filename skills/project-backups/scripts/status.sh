@@ -10,6 +10,12 @@ set_path
 
 rc=0
 now="$(date +%s)"
+# Run from the plugin (not the installed copy): say when the installed scripts are older.
+inst="$(cfg VERSION)"
+if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ -n "$inst" ] && [ "$inst" != "$PB_VERSION" ] \
+   && [ "$(printf '%s\n%s\n' "$inst" "$PB_VERSION" | sort -V | tail -n1)" = "$PB_VERSION" ]; then
+  say "UPDATE AVAILABLE: the nightly backup scripts are version $inst; this plugin is $PB_VERSION."
+fi
 say "Backup repo:  $REMOTE_URL"
 say "Schedule:     daily at ${SCHEDULE_TIME:-not set}"
 if have_launchctl; then

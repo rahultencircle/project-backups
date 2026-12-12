@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.4] - 2026-12-12
+
+- `/backup` and `/backup-status` check whether the nightly backup scripts are older than the installed plugin. If so, they ask before updating them by re-running setup. Nothing updates without your yes.
+
 ## [0.1.3] - 2026-12-12
 
 - Restore no longer leaves an empty `mcp-user.json` in its working folder when there are no secrets to fill in.
