@@ -18,18 +18,14 @@ project-backups keeps a clean, versioned copy you can read on GitHub, and a rest
 
 Requirements: macOS (Apple Silicon or Intel), [Homebrew](https://brew.sh), Claude Code, a GitHub account.
 
-**1. Install.** Tell Claude Code:
-
-```
-install this skill: https://github.com/rahultencircle/project-backups
-```
-
-Or run it yourself:
+**1. Install.** In Claude Code:
 
 ```
 /plugin marketplace add rahultencircle/project-backups
 /plugin install project-backups@project-backups
 ```
+
+You can also tell Claude Code `install this skill: https://github.com/rahultencircle/project-backups`. It will usually show you these two commands to run, since the plugin sets up a scheduled job.
 
 Restart Claude Code after installing.
 
