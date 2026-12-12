@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034  # variables here are used by the scripts that source this file
 # Shared helpers for project-backups. Sourced by the other scripts; not run directly.
 
-PB_VERSION="0.1.6"
+PB_VERSION="0.1.7"
 # Set to the public repo URL when publishing.
 PB_HOMEPAGE="https://github.com/rahultencircle/project-backups"
 PB_DIR="${PB_DIR:-$HOME/claude-backups}"
