@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.6] - 2026-12-12
+
+- A git repo inside a project that has uncommitted, unpushed or stashed work, but is excluded by `.backupignore` or a default rule, is now reported as "excluded, so that work is in no backup". Before, the warning wrongly said it was copied.
+
 ## [0.1.5] - 2026-12-12
 
 - Stopping backups now records the schedule as off. `/backup-status` shows "Schedule: off" instead of reporting a failure, and the update card no longer turns a stopped schedule back on.
