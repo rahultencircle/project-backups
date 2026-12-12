@@ -227,18 +227,24 @@ setup() { common_setup; }
   mk_repo "sites/clean [x]" remote
   mk_repo sites/dirty remote; echo change >> "$PROJ/sites/dirty/index.php"
   mk_repo sites/local
+  mk_repo sites/ignored remote; echo change >> "$PROJ/sites/ignored/index.php"
+  printf '/sites/ignored/\n' >> "$PROJ/.backupignore"
   mk_repo sites/stashed remote; echo wip >> "$PROJ/sites/stashed/index.php"; git -C "$PROJ/sites/stashed" stash -q
   mk_repo sites/detached remote; git -C "$PROJ/sites/detached" checkout -q --detach
   echo more >> "$PROJ/sites/detached/index.php"; git -C "$PROJ/sites/detached" commit -qam detached
   run bash "$PB_DIR/_tools/backup.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"skipped sites/clean [x]"* ]] || false
+  [[ "$output" == *"sites/dirty has uncommitted, unpushed or stashed work, so it is copied"* ]] || false
+  [[ "$output" == *"sites/ignored has uncommitted, unpushed or stashed work, but it is excluded"* ]] || false
+  [[ "$output" != *"sites/ignored has uncommitted, unpushed or stashed work, so it is copied"* ]] || false
   d="$(remote_checkout)/sample-project/project"
   [ ! -e "$d/sites/clean [x]" ]
   [ -f "$d/sites/dirty/index.php" ]
   [ -f "$d/sites/local/index.php" ]
   [ -f "$d/sites/stashed/index.php" ]
   [ -f "$d/sites/detached/index.php" ]
+  [ ! -e "$d/sites/ignored" ]
 }
 
 @test "a home folder copied to new hardware is refused" {

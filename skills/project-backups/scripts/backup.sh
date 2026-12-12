@@ -112,11 +112,12 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
 
   # A git repo inside the project that is clean and fully pushed already has its
   # code on its own remote: skip it. One with local changes is copied, so nothing is lost.
+  dirty=()
   while IFS= read -r g; do
     r="$(dirname "$g")"; rel="${r#"$path"/}"
     [ -n "$(git -C "$r" remote 2>/dev/null)" ] || continue
     if [ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] || [ -n "$(git -C "$r" log --branches HEAD --not --remotes --oneline 2>/dev/null)" ] || [ -n "$(git -C "$r" stash list 2>/dev/null)" ]; then
-      warn "Project '$slug': $rel has uncommitted, unpushed or stashed work, so it is copied."; continue
+      dirty+=("$rel"); continue
     fi
     extra+=("--exclude=/$(printf '%s' "$rel" | sed 's/[][*?\\]/\\&/g')/")
     say "Project '$slug': skipped $rel (a git repo with its own remote, nothing unpushed)."
@@ -130,6 +131,14 @@ while IFS='|' read -r slug path <&3 || [ -n "${slug:-}" ]; do
     [ "$rc" -eq 23 ] && fail "Project '$slug': could not read some files (rsync 23). On macOS this usually means the scheduled job lacks access to ~/Desktop, ~/Documents or ~/Downloads."
     fail "Project '$slug': rsync failed with code $rc"
   fi
+  # Report what actually happened: .backupignore or a default rule may have excluded it.
+  for rel in ${dirty[@]+"${dirty[@]}"}; do
+    if [ -e "$slug/project/$rel" ]; then
+      warn "Project '$slug': $rel has uncommitted, unpushed or stashed work, so it is copied."
+    else
+      warn "Project '$slug': $rel has uncommitted, unpushed or stashed work, but it is excluded (.backupignore or a default rule), so that work is in no backup."
+    fi
+  done
 
   enc="$(encode_path "$path")"
   memdir="$HOME/.claude/projects/$enc/memory"
