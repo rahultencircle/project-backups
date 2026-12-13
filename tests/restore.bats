@@ -228,6 +228,47 @@ EOF
   [ -d "$old_home/Work/Sample Project" ]
 }
 
+@test "a different username is also rewritten in memory, task prompts, CLAUDE.md and hooks" {
+  new_mac
+  sed_i "s|^path=.*|path=/Users/olduser/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
+  b="$PB_DIR/sample-project"; g="$PB_DIR/_global"
+  printf 'Notes live in /Users/olduser/Work/notes.\n' > "$b/memory/MEMORY.md"
+  printf 'See /Users/olduser/Work/Sample Project/docs.\n' > "$b/project/CLAUDE.md"
+  printf 'Read /Users/olduser/Reports/today.md and summarise.\n' > "$g/scheduled-tasks/daily-update/SKILL.md"
+  printf 'Paths start at /Users/olduser/Work.\n' > "$g/CLAUDE.md"
+  mkdir -p "$g/hooks"; printf '#!/bin/sh\ncd /Users/olduser/Work\n' > "$g/hooks/go.sh"; chmod 755 "$g/hooks/go.sh"
+  # A file already on this Mac is kept exactly as it is, also when a restored link points at it.
+  mkdir -p "$HOME/.claude/rules" "$HOME/dotfiles"; printf 'mine /Users/olduser/x\n' > "$HOME/.claude/rules/style.md"
+  printf 'shared /Users/olduser/y\n' > "$HOME/dotfiles/review.md"
+  ln -s ../../dotfiles/review.md "$g/agents/review.md"
+  run bash "$PB_DIR/_tools/restore.sh" --mode real --all --global
+  echo "$output"
+  [ "$status" -eq 0 ]
+  enc="$(printf '%s' "$HOME/Work/Sample Project" | sed 's/[^A-Za-z0-9]/-/g')"
+  grep -qF "$HOME/Work/notes." "$HOME/.claude/projects/$enc/memory/MEMORY.md"
+  grep -qF "$HOME/Work/Sample Project/docs." "$HOME/Work/Sample Project/CLAUDE.md"
+  grep -qF "$HOME/Reports/today.md" "$HOME/.claude/scheduled-tasks/daily-update/SKILL.md"
+  grep -qF "$HOME/Work." "$HOME/.claude/CLAUDE.md"
+  grep -qF "cd $HOME/Work" "$HOME/.claude/hooks/go.sh"
+  [ -x "$HOME/.claude/hooks/go.sh" ]
+  [ "$(cat "$HOME/.claude/rules/style.md")" = "mine /Users/olduser/x" ]
+  [ -L "$HOME/.claude/agents/review.md" ]
+  [ "$(cat "$HOME/dotfiles/review.md")" = "shared /Users/olduser/y" ]
+}
+
+@test "with no project under the old home folder, the old home is taken from global settings" {
+  new_mac
+  sed_i "s|^path=.*|path=/Volumes/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
+  g="$PB_DIR/_global/settings.json"
+  jq '.hooks.Stop[0].hooks[0].command = "/Users/olduser/bin/hook.sh --quiet" | {statusLine: {command: "/Users/Shared/s.sh"}} + .' "$g" > "$g.tmp" && mv "$g.tmp" "$g"
+  printf 'Read /Users/olduser/Reports/today.md\n' > "$PB_DIR/_global/scheduled-tasks/daily-update/SKILL.md"
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --all --global
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$HOME/.claude/settings.json")" = "$HOME/bin/hook.sh --quiet" ]
+  grep -qF "$HOME/Reports/today.md" "$HOME/.claude/scheduled-tasks/daily-update/SKILL.md"
+}
+
 @test "schedule writes a valid LaunchAgent at the chosen time and retires an old job" {
   mkdir -p "$HOME/Library/LaunchAgents"
   cat > "$HOME/Library/LaunchAgents/com.example.old-backup.plist" <<EOF

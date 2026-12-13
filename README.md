@@ -18,7 +18,7 @@ It covers what Claude Code keeps outside your code's git repo: per-project memor
 - **Daily or manual backups** to a private GitHub repo you own, with a macOS notification if a backup fails.
 - **You choose how many backups to keep:** the last 15, the last 30, or every one. Change it any time.
 - **Secret-safe:** values are redacted, `.env` files and keys are skipped, and gitleaks scans every backup and every restore.
-- **Guided restore** on a new Mac: test mode, never overwrites, handles a different username (project folders, hook and MCP server paths).
+- **Guided restore** on a new Mac: test mode, never overwrites, handles a different username (project folders, settings, hooks, MCP servers, memory notes, scheduled task prompts and CLAUDE.md).
 - **Memory that follows the project:** each project's Claude memory comes back under its new path, so Claude still remembers.
 - **Code repos are not duplicated:** repos that live on GitHub are skipped, and restore prints the `git clone` commands.
 
@@ -27,6 +27,15 @@ It covers what Claude Code keeps outside your code's git repo: per-project memor
 Claude Code keeps a lot of what makes it useful outside your project's git repo: per-project memory in `~/.claude/projects`, your agents and skills, hooks, settings, MCP servers and scheduled tasks. Lose the laptop and that work is gone, or it takes an afternoon to piece back together. Copying `~/.claude` to a cloud drive is not the answer, because it is full of tokens and conversation transcripts.
 
 project-backups keeps a clean, versioned copy you can read on GitHub, and a restore that puts each piece back where Claude Code expects it.
+
+## Use cases
+
+- **New Mac:** restore projects, memory and your global setup, then hand backups over to the new Mac.
+- **Lost or broken laptop:** everything up to the last backup is in your private repo, ready for `/restore` on any Mac.
+- **Different username on the new Mac:** paths under the old home folder are rewritten, including inside memory notes and scheduled task prompts.
+- **Try a restore before you need it:** test mode restores projects into `~/restore-test/` and never overwrites anything, so you can check scheduled tasks and memory first.
+- **A second Mac:** restore there to work on the same projects. Only one Mac backs up at a time, so work on the other one is not backed up until you hand over with `--take-over`.
+- **Moved a project folder:** the backup reports it missing; run `/backup` and Claude asks where it went and offers to move its memory to the new path.
 
 ## Quick start
 
@@ -60,7 +69,7 @@ Run `/backup` once in each project you want covered.
 
 | | Backed up | Never backed up |
 |---|---|---|
-| Project files | Everything in the project folder, files up to 20 MB | `.git`, `node_modules`, build folders, virtualenvs, `.env*`, keys and certificates, logs, `.jsonl` transcripts |
+| Project files | Everything in the project folder, files up to 20 MB | `.git`, `node_modules`, and folders named `build`, `dist`, `vendor`, `.next`, `.venv` or `__pycache__` at any depth (rename one if it holds your own files), `.env*`, keys and certificates, logs, `.jsonl` transcripts |
 | Claude memory | `~/.claude/projects/<project>/memory/` | Conversation transcripts |
 | Project config | `.mcp.json`, `.claude/settings*.json`, project-only MCP servers, all with secrets replaced by `REDACTED` | Secret values |
 | Your global setup | `CLAUDE.md`, rules, agents, skills, commands, hooks, output styles, scheduled tasks, keybindings, plugin list, settings and user MCP servers (redacted), scripts your hooks call, a Brewfile | `~/.claude.json` as a whole, credentials, `~/.ssh` |
@@ -78,7 +87,7 @@ restore my backups
 
 Claude downloads the backup and asks, as cards:
 
-1. **Test or real.** Test restores into `~/restore-test/` and leaves your old Mac in charge. Real puts projects back where they were. A different username is handled, including paths inside hooks and MCP servers.
+1. **Test or real.** Test restores into `~/restore-test/` and leaves your old Mac in charge. Real puts projects back where they were. A different username is handled, including paths written inside hooks, MCP servers, memory notes, scheduled task prompts and CLAUDE.md.
 2. **Which projects.** All, or pick.
 3. **Your global setup.** Agents, skills, settings and MCP servers. Anything already on the new Mac wins, and allowed and denied command lists from both are combined.
 4. **What to reinstall.** Plugins, and apps from your Brewfile.
@@ -148,7 +157,15 @@ A git repo inside a project that has its own remote and nothing unpushed is skip
 
 ### What if my username is different on the new Mac?
 
-Restore handles it. Projects go under your new home folder, their memory is placed under the new path, and absolute paths under the old home folder in settings, hooks and MCP servers are rewritten to the new one.
+Restore handles it. Projects go under your new home folder, their memory is placed under the new path, and absolute paths under the old home folder are rewritten to the new one in settings, hooks, hook scripts, MCP servers, memory notes, scheduled task prompts, CLAUDE.md files, agents, skills, commands and rules. Your code files are left as they are, and files already on the new Mac are not rewritten (an existing settings.json is merged, with a copy of the old one kept next to it).
+
+### Do paths inside scheduled tasks and memory notes survive a restore?
+
+Yes, including on a Mac with a different username. Task prompts, memory notes, CLAUDE.md files, agents, skills, rules and hook scripts often hold full paths like `/Users/old/Work/...`. Restore rewrites those to your new home folder in every file it adds. Paths outside your home folder are left as they are, so check those by hand.
+
+### Should I test a restore before I need it?
+
+Yes. Run `/restore` and choose test mode. It restores into `~/restore-test/`, never overwrites anything, and leaves your old Mac in charge of backups. Open a restored project and check that memory, scheduled tasks and MCP servers look right.
 
 ### Will I know if a backup fails?
 

@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.18] - 2026-12-13
+
+- Restore on a Mac with a different username now also rewrites old home-folder paths written inside memory notes, scheduled task prompts, CLAUDE.md files, agents, skills, commands, rules and hook scripts, not only in settings and MCP servers. Only files restore adds are changed; code files and files already on the Mac are not rewritten, and scripts keep their permissions. Thanks to a reader on LinkedIn for asking. Links are restored as links and never written through.
+- When no project lived under the old home folder, restore now finds it from the global settings, so the rewrite still happens.
+- A backup stopped by the secret scan now shows the macOS notification too, like every other failure.
+- README says exactly which files the username rewrite covers, and adds a Use cases section and answers on paths inside scheduled tasks and memory, and on testing a restore first. It also names the folders skipped at any depth (`build`, `dist`, `vendor` and others).
+
 ## [0.1.17] - 2026-12-13
 
 - Setup now asks whether to back up daily or only by hand, and how many recent backups to keep (last 15 suggested, last 30, or every backup). `setup.sh --keep N|all` saves the choice; without it, an existing install keeps its setting, so updating never starts deleting old backups.

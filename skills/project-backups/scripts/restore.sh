@@ -207,11 +207,21 @@ dest_for() {
 # The home folder the backup was made in, from the first recorded project path.
 # Hooks and MCP servers often hold absolute paths, which fail silently under a new username.
 OLD_HOME="$(sed -nE 's#^path=(/(Users|home)/[^/]+)/.*#\1#p' "$PB_DIR"/*/meta.txt 2>/dev/null | head -n1)"
-rehome() {  # <json file>: point paths under the old home folder at this one
+# No project under a home folder: fall back to the first home path in the global settings.
+[ -n "$OLD_HOME" ] || OLD_HOME="$(grep -oE '/(Users|home)/[^/"]+/' "$PB_DIR/_global/settings.json" 2>/dev/null | grep -v '^/Users/Shared/' | head -n1 | sed 's#/$##' || true)"
+rehome() {  # <file>: point paths under the old home folder at this one (keeps the file's permissions)
   [ -n "$OLD_HOME" ] && [ "$OLD_HOME" != "$HOME" ] && [ -f "$1" ] || return 0
   local from to
   from="$(printf '%s/' "$OLD_HOME" | sed 's/[]\.*^$|[]/\\&/g')"; to="$(printf '%s/' "$HOME" | sed 's/[\&|]/\\&/g')"
-  sed "s|$from|$to|g" "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+  LC_ALL=C sed "s|$from|$to|g" "$1" > "$1.tmp" && cat "$1.tmp" > "$1"; rm -f "$1.tmp"
+}
+rehome_text() {  # <file>: rehome only text files that mention the old home folder
+  if [ -n "$OLD_HOME" ] && [ -f "$1" ] && [ ! -L "$1" ] && LC_ALL=C grep -IqF "$OLD_HOME/" "$1"; then rehome "$1"; fi
+}
+copy_new() {  # <src dir> <dst dir>: copy without overwriting, then rehome the text files it added
+  local f list
+  list="$("$RSYNC" -a --ignore-existing --out-format='%n' "$1/" "$2/")"  # rsync names a file before it lands, so read the list after
+  while IFS= read -r f; do [ -z "$f" ] || rehome_text "$2/$f"; done <<< "$list"
 }
 
 SUMMARY=(); CLONES=()
@@ -228,13 +238,15 @@ restore_one() {
   fi
   mkdir -p "$dest"
   "$RSYNC" -a "$src/project/" "$dest/"
+  # Only Claude's own files: CLAUDE.md and .claude/ (agents, commands, rules). Code is left as is.
+  while IFS= read -r n; do rehome_text "$n"; done < <(find "$dest/CLAUDE.md" "$dest/.claude" -type f 2>/dev/null)
   say "    files copied"
 
   enc="$(encode_path "$dest")"
   memdst="$HOME/.claude/projects/$enc/memory"
   if [ -d "$src/memory" ]; then
     mkdir -p "$memdst"
-    "$RSYNC" -a --ignore-existing "$src/memory/" "$memdst/"
+    copy_new "$src/memory" "$memdst"
     say "    Claude Code memory placed where Claude will find it"
   fi
 
@@ -278,12 +290,12 @@ if [ "$GLOBAL" = "1" ]; then
   [ -d "$G" ] || die "No _global folder in the backup."
   mkdir -p "$C"
   for d in agents skills commands hooks output-styles scheduled-tasks rules; do
-    if [ -d "$G/$d" ]; then mkdir -p "$C/$d"; "$RSYNC" -a --ignore-existing "$G/$d/" "$C/$d/"; fi
+    if [ -d "$G/$d" ]; then mkdir -p "$C/$d"; copy_new "$G/$d" "$C/$d"; fi
   done
   for f in CLAUDE.md keybindings.json; do
-    if [ -f "$G/$f" ] && [ ! -e "$C/$f" ]; then cp "$G/$f" "$C/$f"; fi
+    if [ -f "$G/$f" ] && [ ! -e "$C/$f" ]; then cp "$G/$f" "$C/$f"; rehome_text "$C/$f"; fi
   done
-  if [ -d "$G/hook-scripts" ]; then "$RSYNC" -a --ignore-existing "$G/hook-scripts/" "$HOME/"; fi
+  if [ -d "$G/hook-scripts" ]; then copy_new "$G/hook-scripts" "$HOME"; fi
   if [ -d "$G/extra" ]; then "$RSYNC" -a --ignore-existing "$G/extra/" "$HOME/"; fi
   say "    CLAUDE.md, agents, skills, commands, hooks, scheduled tasks and hook scripts copied (existing files kept)"
   if [ -f "$G/settings.json" ]; then

@@ -288,6 +288,7 @@ else
         printf '%s\n' "$findings"
         printf 'Remove the secret, add the file to .backupignore, or (only if it is NOT a secret) run allow-finding.sh <fingerprint>.\n'
       } > "$LAST_ERROR"
+      notify
       cat "$LAST_ERROR" >&2
       exit 1
     fi
