@@ -14,7 +14,7 @@ common_setup() {
   mkdir -p "$HOME"
   export PB_DIR="$HOME/claude-backups"
   export PB_LOCAL_STATE="$HOME/.config/project-backups"
-  export PB_ALLOW_LOCAL_REMOTE=1 PB_ALLOW_NON_MACOS=1 PB_SKIP_BREWFILE=1 PB_LOCK_WAIT=0 PB_NO_LAUNCHCTL=1
+  export PB_ALLOW_LOCAL_REMOTE=1 PB_ALLOW_NON_MACOS=1 PB_SKIP_BREWFILE=1 PB_LOCK_WAIT=0 PB_NO_LAUNCHCTL=1 PB_NO_NOTIFY=1
   export GIT_CONFIG_NOSYSTEM=1
   git config --global init.defaultBranch main
   git config --global user.name tester
@@ -47,6 +47,7 @@ EOF
   mkdir -p "$HOME/.claude/agents" "$HOME/.claude/skills/demo" "$HOME/bin"
   printf 'global rules\n' > "$HOME/.claude/CLAUDE.md"
   printf 'agent\n' > "$HOME/.claude/agents/reviewer.md"
+  mkdir -p "$HOME/.claude/rules"; printf 'rule\n' > "$HOME/.claude/rules/style.md"
   printf 'skill\n' > "$HOME/.claude/skills/demo/SKILL.md"
   mkdir -p "$HOME/.claude/scheduled-tasks/daily-update"
   printf 'Send the daily update.\n' > "$HOME/.claude/scheduled-tasks/daily-update/SKILL.md"

@@ -204,6 +204,16 @@ dest_for() {
   printf '%s' "$old"
 }
 
+# The home folder the backup was made in, from the first recorded project path.
+# Hooks and MCP servers often hold absolute paths, which fail silently under a new username.
+OLD_HOME="$(sed -nE 's#^path=(/(Users|home)/[^/]+)/.*#\1#p' "$PB_DIR"/*/meta.txt 2>/dev/null | head -n1)"
+rehome() {  # <json file>: point paths under the old home folder at this one
+  [ -n "$OLD_HOME" ] && [ "$OLD_HOME" != "$HOME" ] && [ -f "$1" ] || return 0
+  local from to
+  from="$(printf '%s/' "$OLD_HOME" | sed 's/[]\.*^$|[]/\\&/g')"; to="$(printf '%s/' "$HOME" | sed 's/[\&|]/\\&/g')"
+  sed "s|$from|$to|g" "$1" > "$1.tmp" && mv "$1.tmp" "$1"
+}
+
 SUMMARY=(); CLONES=()
 restore_one() {
   local slug="$1" src="$PB_DIR/$1" old dest enc memdst n tmp
@@ -229,16 +239,16 @@ restore_one() {
   fi
 
   if [ -f "$src/mcp-project.json" ] && [ ! -e "$dest/.mcp.json" ]; then
-    cp "$src/mcp-project.json" "$dest/.mcp.json"; add_secret_lines "$dest/.mcp.json" "$dest/.mcp.json"
+    cp "$src/mcp-project.json" "$dest/.mcp.json"; rehome "$dest/.mcp.json"; add_secret_lines "$dest/.mcp.json" "$dest/.mcp.json"
   fi
   for n in settings settings.local; do
     if [ -f "$src/claude-$n.json" ] && [ ! -e "$dest/.claude/$n.json" ]; then
-      mkdir -p "$dest/.claude"; cp "$src/claude-$n.json" "$dest/.claude/$n.json"
+      mkdir -p "$dest/.claude"; cp "$src/claude-$n.json" "$dest/.claude/$n.json"; rehome "$dest/.claude/$n.json"
       add_secret_lines "$dest/.claude/$n.json" "$dest/.claude/$n.json"
     fi
   done
   if [ -f "$src/mcp-local.json" ]; then
-    cp "$src/mcp-local.json" "$STATE/mcp-local-$enc.json"; printf '%s' "$dest" > "$STATE/mcp-local-$enc.dir"
+    cp "$src/mcp-local.json" "$STATE/mcp-local-$enc.json"; rehome "$STATE/mcp-local-$enc.json"; printf '%s' "$dest" > "$STATE/mcp-local-$enc.dir"
     add_secret_lines "$STATE/mcp-local-$enc.json" "mcp-local:$dest"
     add_mcp_servers "$STATE/mcp-local-$enc.json" local "$dest"
   fi
@@ -267,7 +277,7 @@ if [ "$GLOBAL" = "1" ]; then
   step "Restoring your user-level Claude Code setup"
   [ -d "$G" ] || die "No _global folder in the backup."
   mkdir -p "$C"
-  for d in agents skills commands hooks output-styles scheduled-tasks; do
+  for d in agents skills commands hooks output-styles scheduled-tasks rules; do
     if [ -d "$G/$d" ]; then mkdir -p "$C/$d"; "$RSYNC" -a --ignore-existing "$G/$d/" "$C/$d/"; fi
   done
   for f in CLAUDE.md keybindings.json; do
@@ -281,9 +291,13 @@ if [ "$GLOBAL" = "1" ]; then
     # REDACTED values are left out and listed in the secrets file instead.
     clean="$(mktemp)"
     jq 'del(.. | select(. == "REDACTED"))' "$G/settings.json" > "$clean" 2>/dev/null || cp "$G/settings.json" "$clean"
+    rehome "$clean"
     if [ -f "$C/settings.json" ]; then
       cp -p "$C/settings.json" "$C/settings.json.before-restore-$(date +%Y%m%d%H%M%S)"
-      jq -s '.[0] * .[1]' "$clean" "$C/settings.json" > "$C/settings.json.tmp" && mv "$C/settings.json.tmp" "$C/settings.json"
+      # Permission lists are joined, so allowed and denied commands from both survive.
+      jq -s '.[0] as $b | .[1] as $m | reduce ("allow", "deny", "ask") as $k ($b * $m;
+          if ($b.permissions[$k] // $m.permissions[$k]) == null then . else .permissions[$k] = ((($m.permissions[$k] // []) + ($b.permissions[$k] // [])) | unique) end)' \
+        "$clean" "$C/settings.json" > "$C/settings.json.tmp" && mv "$C/settings.json.tmp" "$C/settings.json"
     else
       cp "$clean" "$C/settings.json"
     fi
@@ -292,7 +306,7 @@ if [ "$GLOBAL" = "1" ]; then
     say "    settings merged into ~/.claude/settings.json (old copy kept next to it)"
   fi
   if [ -f "$G/mcp-user.json" ]; then
-    cp "$G/mcp-user.json" "$STATE/mcp-user.json"
+    cp "$G/mcp-user.json" "$STATE/mcp-user.json"; rehome "$STATE/mcp-user.json"
     add_secret_lines "$STATE/mcp-user.json" "mcp-user"
     add_mcp_servers "$STATE/mcp-user.json" user ""
   fi

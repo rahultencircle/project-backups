@@ -64,7 +64,7 @@ setup() { common_setup; }
   grep -q "path=$PROJ" "$s/meta.txt"
   # Global setup
   [ -f "$d/_global/CLAUDE.md" ]
-  [ -f "$d/_global/agents/reviewer.md" ]
+  [ -f "$d/_global/agents/reviewer.md" ] && [ -f "$d/_global/rules/style.md" ]
   [ -f "$d/_global/scheduled-tasks/daily-update/SKILL.md" ]
   [ -f "$d/_global/skills/demo/SKILL.md" ]
   [ -f "$d/_global/hook-scripts/bin/hook.sh" ]
@@ -275,6 +275,14 @@ setup() { common_setup; }
   [ "$(git -C "$PB_DIR" rev-list --count HEAD)" -eq 2 ]                                # local copy trimmed too
   # Re-running setup (the update card) keeps the setting.
   run_setup >/dev/null; grep -q '^KEEP_BACKUPS=2$' "$PB_DIR/_tools/config"
+  # --keep sets it; without it, "every backup" (empty or a config from before the setting) stays every backup.
+  run_setup --keep 15 >/dev/null; grep -q '^KEEP_BACKUPS=15$' "$PB_DIR/_tools/config"
+  run_setup --keep all >/dev/null; grep -q '^KEEP_BACKUPS=$' "$PB_DIR/_tools/config"
+  run_setup >/dev/null; grep -q '^KEEP_BACKUPS=$' "$PB_DIR/_tools/config"
+  sed_i '/^KEEP_BACKUPS=/d' "$PB_DIR/_tools/config"
+  run_setup >/dev/null; grep -q '^KEEP_BACKUPS=$' "$PB_DIR/_tools/config"
+  run run_setup --keep 0; [ "$status" -ne 0 ]
+  run_setup --keep 2 >/dev/null
   # A clone made before trimming follows the new history instead of failing.
   rm -rf "$PB_DIR"; mv "$BATS_TEST_TMPDIR/old-clone" "$PB_DIR"
   sed_i 's/^KEEP_BACKUPS=.*/KEEP_BACKUPS=2/' "$PB_DIR/_tools/config"

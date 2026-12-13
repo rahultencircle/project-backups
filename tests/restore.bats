@@ -124,7 +124,7 @@ EOF
   [ "$(grep -cF "mcp-local:$dest | local.args.0 = " "$sf")" -eq 0 ]
   grep -qF "mcp-user | github.env.GITHUB_TOKEN = " "$sf"
   # Global setup restored, settings merged without REDACTED values.
-  [ -f "$HOME/.claude/agents/reviewer.md" ]
+  [ -f "$HOME/.claude/agents/reviewer.md" ] && [ -f "$HOME/.claude/rules/style.md" ]
   [ -f "$HOME/.claude/scheduled-tasks/daily-update/SKILL.md" ]
   [ -f "$HOME/bin/hook.sh" ]
   [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$HOME/.claude/settings.json")" = "~/bin/hook.sh --quiet" ]
@@ -207,12 +207,24 @@ EOF
   new_mac
   # Make the recorded path look like another Mac user's.
   sed_i "s|^path=.*|path=/Users/olduser/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
-  run bash "$PB_DIR/_tools/restore.sh" --mode real --all
+  # Absolute paths under the old home in settings and MCP servers point here after restore.
+  g="$PB_DIR/_global/settings.json"
+  jq '.hooks.Stop[0].hooks[0].command = "/Users/olduser/bin/hook.sh --quiet" | .permissions.allow = ["Bash(git status)"]' "$g" > "$g.tmp" && mv "$g.tmp" "$g"
+  jq '.local.command = "/Users/olduser/bin/wp-mcp"' "$PB_DIR/sample-project/mcp-local.json" > "$BATS_TEST_TMPDIR/m" && mv "$BATS_TEST_TMPDIR/m" "$PB_DIR/sample-project/mcp-local.json"
+  jq '.github.command = "/Users/olduser/bin/gh-mcp"' "$PB_DIR/_global/mcp-user.json" > "$BATS_TEST_TMPDIR/m" && mv "$BATS_TEST_TMPDIR/m" "$PB_DIR/_global/mcp-user.json"
+  mkdir -p "$HOME/.claude"; printf '{"permissions":{"allow":["Bash(ls)"]}}\n' > "$HOME/.claude/settings.json"
+  run bash "$PB_DIR/_tools/restore.sh" --mode real --all --global
   echo "$output"
   [ "$status" -eq 0 ]
   [ -f "$HOME/Work/Sample Project/CLAUDE.md" ]
-  grep -qF "sample-project|$HOME/Work/Sample Project" "$PB_DIR/_tools/projects.txt"
   [[ "$output" == *"--take-over"* ]] || false
+  [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$HOME/.claude/settings.json")" = "$HOME/bin/hook.sh --quiet" ]
+  [ "$(jq -c '.permissions.allow' "$HOME/.claude/settings.json")" = '["Bash(git status)","Bash(ls)"]' ]
+  grep -qF "\"$HOME/bin/wp-mcp\"" "$PB_LOCAL_STATE"/restore/mcp-local-*.json
+  grep -qF "\"$HOME/bin/gh-mcp\"" "$PB_LOCAL_STATE/restore/mcp-user.json"
+  run grep -rF /Users/olduser "$HOME/.claude/settings.json" "$PB_LOCAL_STATE"/restore/
+  [ "$status" -eq 1 ]
+  grep -qF "sample-project|$HOME/Work/Sample Project" "$PB_DIR/_tools/projects.txt"
   [ -d "$old_home/Work/Sample Project" ]
 }
 
@@ -317,13 +329,13 @@ EOF
   # Not offered on a Mac that does not own the backups (a second Mac after a restore).
   PB_LOCAL_STATE="$HOME/.config/other-computer" run bash "$SCRIPTS/status.sh"
   [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
-  # Not offered once backups are stopped, and status does not call that a failure.
+  # Still offered with manual backups only (no schedule), and status does not call that a failure.
   bash "$PB_DIR/_tools/schedule.sh" --remove >/dev/null
   grep -q '^SCHEDULE_TIME=$' "$PB_DIR/_tools/config"
   run bash "$SCRIPTS/status.sh"
   [ "$status" -eq 0 ]
   [[ "$output" == *"Schedule:     off"* ]] || false
-  [[ "$output" != *"UPDATE AVAILABLE"* ]] || false
+  [[ "$output" == *"UPDATE AVAILABLE"* ]] || false
 }
 
 @test "move-project moves the folder, its Claude memory and settings entry" {

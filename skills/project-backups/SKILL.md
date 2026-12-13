@@ -1,6 +1,6 @@
 ---
 name: project-backups
-description: Daily backup of your Claude Code setup on macOS (project folders, CLAUDE.md, per-project memory, agents, skills, commands, hooks, scheduled tasks, redacted settings and MCP servers) to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac. Use when the user asks to set up backups, add this project to backups, back up now, check backup status, change the backup time, keep only the last N backups, stop backups, or restore their backups or a project on a new or second computer. Also use it when they ask how to move or migrate Claude Code to a new Mac, worry about losing their Claude memory or setup if the laptop dies, or ask whether last night's backup worked, even if they don't say "backup".
+description: Daily backup of your Claude Code setup on macOS (project folders, CLAUDE.md, per-project memory, agents, skills, commands, hooks, scheduled tasks, redacted settings and MCP servers) to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac. Use when the user asks to set up backups, add this project to backups, back up now, check backup status, change the backup time, switch between daily and manual backups, keep only the last N backups, stop backups, or restore their backups or a project on a new or second computer. Also use it when they ask how to move or migrate Claude Code to a new Mac, worry about losing their Claude memory or setup if the laptop dies, or ask whether last night's backup worked, even if they don't say "backup".
 license: MIT
 compatibility: macOS with Homebrew (Apple Silicon or Intel). Uses git, jq, rsync 3, gitleaks and gh; the scripts say what to install.
 ---
@@ -33,15 +33,16 @@ Knowing the moving parts makes the right move obvious when something unexpected 
    - Homebrew missing: show the Terminal line it prints; the user runs it (it asks for their Mac password).
    - Tools missing: card **"Install the missing tools?"** with the exact `brew install ...` line in the question. Options: `Install now (Recommended)`, `I'll do it myself`. On the first, run the line.
    - No GitHub account signed in: the user runs `gh auth login --hostname github.com --git-protocol https --web` in Terminal, then says done.
-2. One AskUserQuestion call with two questions:
+2. One AskUserQuestion call with three questions:
    - **GitHub account** (header `Account`): "Which GitHub account should hold your private backup repo?" One option per account from the `github accounts signed in` line (max 4). The user can type another.
-   - **Backup time** (header `Time`): "When should the daily backup run? Your Mac needs to be on or asleep (not shut down)." Options: `8 PM (Recommended)`, `9 PM`, `10 PM`. Convert to 24-hour `HH:MM`.
-3. Run `bash "$S/setup.sh" --user <account> --time <HH:MM>`.
+   - **Backup time** (header `Time`): "When should backups run? For a daily backup your Mac needs to be on or asleep (not shut down)." Options: `8 PM daily (Recommended)`, `9 PM daily`, `10 PM daily`, `Manual only` (backups run only when you say "backup now" or run `/backup`). Convert a time to 24-hour `HH:MM`.
+   - **Keep** (header `Keep`), only if `~/claude-backups/_tools/config` does not exist yet (a first setup): "How many recent backups should I keep? Older ones are removed from the history, on GitHub too, and can't be restored." Options: `Last 15 (Recommended)`, `Last 30`, `Every backup`. The user can type another number.
+3. Run `bash "$S/setup.sh" --user <account> --time <HH:MM> --keep <N|all>` (`Every backup` is `all`). On an existing install, leave out `--keep`: the saved setting carries over, and running setup again (for example to fix a deploy key) must not start deleting old backups. Say it was kept and that **Backup settings** can change it. For `Manual only`, pass `--no-schedule` instead of `--time`.
    - If it prints **Upgrading in place**, an earlier install was found. Tell the user in one line what was kept: the repo, its history, the key and the project list, and that the old scheduled job was retired so only one runs.
    - Exit 3 asking for a deploy key: show the key and the link it prints; the user adds it, then rerun.
    - Exit 3 saying another computer owns the repo: card **"Make this Mac the one that backs up?"** Options: `No, keep the other Mac (Recommended)`, `Yes, the other Mac has stopped`. Only on the second, rerun with `--take-over`.
 4. If the current folder is a project (not the home folder), do **Add this project** below without asking.
-5. Run the first backup (**Back up now**). Finish with one line: the time it runs, the repo link, and a reminder to turn on two-factor sign-in for that GitHub account (the repo holds their project notes).
+5. Run the first backup (**Back up now**). Finish with one line: when it runs (or that it runs only on "backup now"), how many backups it keeps, that **Backup settings** can change both at any time, the repo link, and a reminder to turn on two-factor sign-in for that GitHub account (the repo holds their project notes).
 
 ## Add this project ("add this project")
 
@@ -66,13 +67,24 @@ Claude files that live outside projects (for example another tool's config): con
 
 ## Update check
 
-Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting with `UPDATE AVAILABLE`, the nightly job still runs older scripts. Card **"Update the nightly backup scripts to <plugin version>?"** Options: `Update now (Recommended)`, `Not now`. On the first, run `bash "$S/setup.sh" --user <GITHUB_USER> --time <SCHEDULE_TIME>`, both read from `~/claude-backups/_tools/config`, and say in one line that the scripts are updated (setup also runs one backup straight away). Only update on the person's yes: it re-runs setup on their machine.
+Run `bash "$S/status.sh"` (the plugin's copy). If its output has a line starting with `UPDATE AVAILABLE`, the nightly job still runs older scripts. Card **"Update the nightly backup scripts to <plugin version>?"** Options: `Update now (Recommended)`, `Not now`. On the first, run `bash "$S/setup.sh" --user <GITHUB_USER> --time <SCHEDULE_TIME>`, both read from `~/claude-backups/_tools/config`; if `SCHEDULE_TIME` is empty (manual backups), pass `--no-schedule` instead of `--time` so the update doesn't turn a schedule on. Don't pass `--keep`: the saved setting carries over, and say in one line that the scripts are updated (setup also runs one backup straight away). Only update on the person's yes: it re-runs setup on their machine.
 
-## Status, time, stop
+## Backup settings ("change backup settings", "change the backup time", "keep the last 30 backups", "switch to manual backups")
 
-- **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error. "Schedule: off" means the user stopped backups on purpose, not a failure.
-- **Change the time**: the same time card as setup, then `bash ~/claude-backups/_tools/schedule.sh --time <HH:MM>`.
-- **Keep only the last N backups** ("keep the last 30 backups"): card **"Keep only the last <N> backups? Older backups are removed from the history, on GitHub too, and can't be restored."** Options: `Keep every backup (Recommended)`, `Keep the last <N>`. Only on the second, run `bash ~/claude-backups/_tools/schedule.sh --keep <N>`. To undo for future backups: `--keep all`.
+The choices from setup can be changed at any time, as often as the user likes.
+
+1. Run `bash ~/claude-backups/_tools/status.sh` and show its `Schedule:` and `Keeping:` lines, so the user sees what they are changing.
+2. Ask with the setup cards (Time, Keep) in one AskUserQuestion call: both if they asked to review their settings, otherwise only the one they want to change. If they already named the value ("9 pm", "manual", "every backup"), use it without a card, except a keep number lower than the current one: confirm that with the Keep card, because it deletes older backups at the next run.
+3. Apply with `~/claude-backups/_tools/schedule.sh`:
+   - a time: `--time <HH:MM>` (this also turns daily backups back on after manual mode)
+   - `Manual only`: `--remove`
+   - a number: `--keep <N>`; `Every backup`: `--keep all`
+4. Confirm in one line with the new schedule and how many backups are kept.
+
+## Status, stop
+
+- **"backup status"**: do the **Update check**; its `status.sh` output is the status. Summarise in two lines. Exit 2 means no success in 2 days or failing: say so plainly with the error. "Schedule: off" means manual backups, chosen by the user, not a failure.
+- **Change the time, manual or automatic, how many backups to keep**: **Backup settings** above.
 - **Stop backups on this Mac**: confirm with a card (`Keep backing up (Recommended)`, `Stop`), then `bash ~/claude-backups/_tools/uninstall.sh`. The repo and its history stay.
 - **Remove a project**: `bash ~/claude-backups/_tools/register.sh --remove <slug>`.
 - **"make this Mac the one that backs up"**: restore step 9.
@@ -88,10 +100,10 @@ Works on a Mac that has only Claude Code and this plugin. Run every step yoursel
 4. One AskUserQuestion call with up to four questions:
    - **Mode** (header `Mode`): "Is this a test, or your new main computer?" Options: `Test (Recommended)`: restores into `~/restore-test/` and leaves your other Mac in charge of backups. `Real`: puts projects back in their original folders on this Mac.
    - **Projects** (header `Projects`, multiSelect): "Which projects should I restore?" Options: `All projects`, then up to three projects by most recent backup. With more projects, say the user can type names.
-   - **Global setup** (header `Setup`): "Also restore your global Claude Code setup? Agents, skills, commands, hooks, scheduled tasks, global CLAUDE.md, settings and MCP servers. Anything already on this Mac is kept." Options: `Yes (Recommended)`, `No`.
+   - **Global setup** (header `Setup`): "Also restore your global Claude Code setup? Rules, agents, skills, commands, hooks, scheduled tasks, global CLAUDE.md, settings and MCP servers. Anything already on this Mac is kept." Options: `Yes (Recommended)`, `No`.
    - **Reinstall** (header `Reinstall`, multiSelect): "Also reinstall these on this Mac? Leave both unticked to skip." Options: `Claude Code plugins`, `Homebrew apps from your Brewfile`.
    The answers are the user's yes for what they pick, including installs.
-5. Run `bash "$S/restore.sh" --mode test|real` with `--all` or one `--project <slug>` per pick, plus `--global`, `--install-plugins`, `--brew` as chosen. It can stop in two ways:
+5. Ask the user to quit any other Claude Code sessions on this Mac first: one that is still running can write its own settings back over the restored ones when it quits. Then run `bash "$S/restore.sh" --mode test|real` with `--all` or one `--project <slug>` per pick, plus `--global`, `--install-plugins`, `--brew` as chosen. It can stop in two ways:
    - **`Possible secrets in the backup`**: it scans what it is about to restore first, because old history may hold a secret the backup scan never re-checked. Show the file, line and rule (never a value), then card **"The backup has possible secrets at <file>, line <n>. Restore anyway?"** Options: `Stop, I'll check them (Recommended)`, `Restore anyway`. Only on the second, rerun with `--allow-findings`. If the person says a line is not a secret and its file changes often, suggest adding `gitleaks:allow` to that line in the project (in Markdown: `<!-- gitleaks:allow -->`): unlike an allowed fingerprint, it stays with the line when the file changes.
    - **A destination is not empty**: card with `Restore into another folder` (rerun that project with `--to "<folder>"`) and `Skip this project`.
 6. **Secrets**: if the final checklist names `~/claude-restore-secrets.txt`, run `open -e ~/claude-restore-secrets.txt`. Tell the user: fill each line after the `=` from their password manager, save, close, then say "secrets filled". Then run `bash "$S/restore.sh" --apply-secrets`, which puts each value in place and adds the waiting MCP servers. Empty lines can be filled later the same way.

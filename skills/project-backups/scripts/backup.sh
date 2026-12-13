@@ -14,8 +14,14 @@ LAST_ERROR="$PB_TOOLS/last-error.txt"
 LAST_SUCCESS="$PB_TOOLS/last-success.txt"
 CURRENT_STEP="starting"
 
+# A nightly failure would otherwise stay silent until someone runs backup status.
+notify() {
+  [ "${PB_NO_NOTIFY:-0}" = "1" ] || ! command -v osascript >/dev/null 2>&1 \
+    || osascript -e 'display notification "Run /backup-status in Claude Code to see why." with title "Claude backup needs attention"' >/dev/null 2>&1 || true
+}
 fail() {
   [ -d "$PB_TOOLS" ] && printf '%s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" > "$LAST_ERROR"
+  notify
   printf 'ERROR: %s\n' "$*" >&2
   exit 1
 }
@@ -28,7 +34,7 @@ cd "$PB_DIR"
 # A dropped connection or a prompt must end the run, not hang it: while one run hangs,
 # launchd starts no new ones. Fail after ~30s to connect or ~60s of silence instead.
 export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4"
-on_err() { printf '%s | failed during: %s (line %s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$CURRENT_STEP" "$1" > "$LAST_ERROR"; }
+on_err() { printf '%s | failed during: %s (line %s)\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$CURRENT_STEP" "$1" > "$LAST_ERROR"; notify; }
 trap 'on_err $LINENO' ERR
 
 # ---- Lock: one run at a time; a lock left by a dead process is removed. ----
@@ -196,7 +202,7 @@ C="$HOME/.claude"
 for f in CLAUDE.md keybindings.json; do
   if [ -f "$C/$f" ]; then cp "$C/$f" "$G/$f"; else rm -f "$G/$f"; fi
 done
-for d in agents skills commands hooks output-styles scheduled-tasks; do
+for d in agents skills commands hooks output-styles scheduled-tasks rules; do
   if [ -d "$C/$d" ]; then
     mkdir -p "$G/$d"
     rs -a --delete --delete-excluded --max-size="$MAX_FILE_SIZE" --exclude=.git --exclude=node_modules \
@@ -341,6 +347,7 @@ hash="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
 printf '%s|%s|%s\n' "$(date +%s)" "$(date '+%Y-%m-%d %H:%M:%S')" "$hash" > "$LAST_SUCCESS"
 if [ "${#MISSING[@]}" -gt 0 ]; then
   { printf '%s | Backed up the other projects, but these folders are missing (moved or renamed?). Fix the path with register.sh --remove and --path:\n' "$(date '+%Y-%m-%d %H:%M:%S')"; printf '  %s\n' "${MISSING[@]}"; } > "$LAST_ERROR"
+  notify
   cat "$LAST_ERROR" >&2
   exit 1
 fi

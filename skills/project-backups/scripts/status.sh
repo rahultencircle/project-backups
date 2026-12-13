@@ -13,9 +13,9 @@ now="$(date +%s)"
 owner_here=0
 [ -f "$PB_TOOLS/machine.txt" ] && [ "$(cut -d'|' -f1 "$PB_TOOLS/machine.txt")" = "$(machine_id)" ] && owner_here=1
 # Run from the plugin (not the installed copy): say when the installed scripts are older.
-# Only where backups run: updating re-runs setup, which adds a push key and a schedule.
+# Only on the Mac that owns the backups: updating re-runs setup, which adds a push key.
 inst="$(cfg VERSION)"
-if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ -n "$SCHEDULE_TIME" ] && [ "$owner_here" = "1" ] && [ -n "$inst" ] && [ "$inst" != "$PB_VERSION" ] \
+if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ "$owner_here" = "1" ] && [ -n "$inst" ] && [ "$inst" != "$PB_VERSION" ] \
    && [ "$(printf '%s\n%s\n' "$inst" "$PB_VERSION" | sort -V | tail -n1)" = "$PB_VERSION" ]; then
   say "UPDATE AVAILABLE: the nightly backup scripts are version $inst; this plugin is $PB_VERSION."
 fi

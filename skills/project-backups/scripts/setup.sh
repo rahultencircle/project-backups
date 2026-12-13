@@ -2,7 +2,8 @@
 # project-backups setup. Safe to re-run: every step checks before it acts.
 #
 # Usage:
-#   setup.sh --user <github-username> --time HH:MM [--take-over] [--no-schedule]
+#   setup.sh --user <github-username> --time HH:MM [--take-over] [--no-schedule] [--keep N|all]
+#   Without --keep, an existing install keeps its setting (none means every backup).
 #
 # Exit codes: 0 done, 1 error, 3 a person needs to do something, then re-run.
 set -euo pipefail
@@ -12,15 +13,16 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$SCRIPT_DIR/common.sh"
 
 GITHUB_USER=""; SCHEDULE_TIME=""; REPO_NAME="claude-backups"
-TAKE_OVER=0; NO_SCHEDULE=0; LOCAL_REMOTE=""
+TAKE_OVER=0; NO_SCHEDULE=0; LOCAL_REMOTE=""; KEEP=""; KEEP_SET=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) GITHUB_USER="${2:-}"; shift 2 ;;
     --time) SCHEDULE_TIME="${2:-}"; shift 2 ;;
     --take-over) TAKE_OVER=1; shift ;;
     --no-schedule) NO_SCHEDULE=1; shift ;;
+    --keep) KEEP="${2:-}"; KEEP_SET=1; shift 2 ;;
     --local-remote) LOCAL_REMOTE="${2:-}"; shift 2 ;;   # tests/offline only
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
 done
@@ -28,6 +30,12 @@ done
 valid_github_user "$GITHUB_USER" || die "--user must be a GitHub username (got '$GITHUB_USER')"
 SCHEDULE_TIME="${SCHEDULE_TIME:-20:00}"
 valid_time "$SCHEDULE_TIME" || die "--time must be HH:MM in 24-hour time (got '$SCHEDULE_TIME')"
+if [ "$KEEP_SET" = "1" ]; then
+  case "$KEEP" in
+    all) KEEP="" ;;
+    ''|*[!0-9]*|0*) die "--keep must be a whole number of 1 or more, or all" ;;
+  esac
+fi
 
 # ---- 1. Platform and tools ----
 if ! is_macos && [ "${PB_ALLOW_NON_MACOS:-0}" != "1" ]; then
@@ -217,6 +225,7 @@ if [ "$SCRIPT_DIR" != "$PB_TOOLS" ]; then
 fi
 
 prev_max="$(cfg MAX_FILE_SIZE)"; prev_keep="$(cfg KEEP_BACKUPS)"
+[ "$KEEP_SET" = "0" ] || prev_keep="$KEEP"
 {
   printf 'GITHUB_USER=%s\n' "$GITHUB_USER"
   printf 'REPO_NAME=%s\n' "$REPO_NAME"

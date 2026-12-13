@@ -2,6 +2,18 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.17] - 2026-12-13
+
+- Setup now asks whether to back up daily or only by hand, and how many recent backups to keep (last 15 suggested, last 30, or every backup). `setup.sh --keep N|all` saves the choice; without it, an existing install keeps its setting, so updating never starts deleting old backups.
+- New "Backup settings" step in the skill (also `/schedule-backup`): change the time, switch between daily and manual, or change how many backups are kept, at any time.
+- Manual-only installs are now offered script updates too, and the update keeps them manual.
+- `~/.claude/rules/` (user-level rules) is now backed up and restored with the rest of your global setup.
+- Restore on a Mac with a different username now rewrites paths under the old home folder in restored settings, hooks and MCP servers, so they don't fail silently.
+- Restoring settings now combines the allowed, denied and ask command lists from the backup and this Mac, instead of keeping only this Mac's lists.
+- A failed backup now shows a macOS notification, so a nightly failure isn't silent until someone checks `/backup-status`.
+- The skill asks you to quit other Claude Code sessions before a restore, since a running one can write its settings back over the restored ones.
+- README: key features, and new answers on username changes, failure alerts, manual backups, official sync and plain git repos of `~/.claude`.
+
 ## [0.1.16] - 2026-12-13
 
 - The skill's memory-folder naming rule now matches the code exactly: only A to Z, a to z and 0 to 9 are kept, so accented letters also become `-`. Before, a folder name like "Café Notes" could get its memory moved to a name Claude Code never looks at.
