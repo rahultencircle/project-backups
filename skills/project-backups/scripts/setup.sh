@@ -159,6 +159,15 @@ else
 fi
 cd "$PB_DIR"
 git rev-parse -q --verify HEAD >/dev/null 2>&1 || git symbolic-ref HEAD refs/heads/main
+# A copy restored days ago misses what the old Mac backed up since. Catch up before taking over,
+# so this Mac's first backup doesn't see those changes as made on GitHub. Local changes stay on top.
+if [ "$TAKE_OVER" = "1" ] && [ -n "$(git ls-remote --heads "$REMOTE_URL" main 2>/dev/null || true)" ]; then
+  git fetch -q "$REMOTE_URL" main
+  # History trimmed since the restore: follow it (a mixed reset keeps the files here).
+  git merge-base HEAD FETCH_HEAD >/dev/null 2>&1 || git reset -q FETCH_HEAD
+  git pull -q --rebase --autostash "$REMOTE_URL" main \
+    || { git rebase --abort 2>/dev/null || true; die "Could not bring $PB_DIR up to date from GitHub, so this Mac did not take over. Nothing was changed on GitHub."; }
+fi
 git config user.name "$GITHUB_USER"
 git config user.email "$GITHUB_USER@users.noreply.github.com"
 git config commit.gpgsign false
@@ -246,7 +255,9 @@ render "$TEMPLATES/README-backup-repo.md" > "$PB_DIR/README.md"
 
 # ---- 6. Schedule ----
 if [ "$NO_SCHEDULE" = "1" ]; then
-  say "Skipped the daily schedule (--no-schedule)."
+  # Switching to manual must also stop a job that already runs, or status and reality disagree.
+  bash "$PB_TOOLS/schedule.sh" --remove >/dev/null
+  say "No daily schedule: backups run only by hand (--no-schedule)."
 else
   bash "$PB_TOOLS/schedule.sh" --time "$SCHEDULE_TIME"
 fi

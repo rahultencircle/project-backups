@@ -2,6 +2,15 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.19] - 2026-12-13
+
+- Restore now also points paths to a project's own folder at where the project was restored: test mode (`~/restore-test/`), another folder, or a project that lived on an external drive. Memory notes, CLAUDE.md and project settings follow the project. Similar names such as `App2` or `App.old` are left alone.
+- `/backup` and `/backup-status` now tell you when a newer release is on GitHub and offer to update the plugin. The README has a new "Stay up to date" section, including how to turn on auto-update.
+- Security: the nightly backup refuses to pull in changes to `_tools/` (scripts, the scheduled-job template, config) or to the secret-scan allow list made on GitHub rather than on this Mac, so a leaked or forgotten deploy key can't make your Mac run new code or let a secret through. After a history trim, a Mac that no longer owns the backups stops instead of taking them back.
+- Choosing manual backups now also stops a daily job that was already running, including one left by an earlier install.
+- Taking over backups on a new Mac first brings its copy up to date with what the old Mac backed up since the restore (also after a history trim), and keeps manual backups manual instead of switching to 8 PM daily.
+- Each project's CLAUDE.md no longer says "backed up daily" when backups are manual, and the restore guide in the backup repo now lists rules.
+
 ## [0.1.18] - 2026-12-13
 
 - Restore on a Mac with a different username now also rewrites old home-folder paths written inside memory notes, scheduled task prompts, CLAUDE.md files, agents, skills, commands, rules and hook scripts, not only in settings and MCP servers. Only files restore adds are changed; code files and files already on the Mac are not rewritten, and scripts keep their permissions. Thanks to a reader on LinkedIn for asking. Links are restored as links and never written through.

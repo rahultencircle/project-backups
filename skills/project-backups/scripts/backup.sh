@@ -92,7 +92,17 @@ if [ -n "$(git ls-remote --heads "$REMOTE_URL" main 2>/dev/null || true)" ]; the
   # Trimmed history on GitHub shares no commit with an older clone: follow it. The files
   # here are rebuilt from the projects below, so nothing in them is lost.
   git fetch -q "$REMOTE_URL" main
+  # Only this Mac writes _tools/ (scripts, job template, config) and the secret-scan allow list.
+  # A change made on GitHub (a leaked or forgotten deploy key) must never run here: stop before pulling it.
+  if base="$(git merge-base HEAD FETCH_HEAD 2>/dev/null)" && ! git diff --quiet "$base" FETCH_HEAD -- _tools .gitleaksignore; then
+    fail "The backup tools in _tools/ or .gitleaksignore were changed on GitHub, not by this Mac. Not running them. If you moved backups to another Mac, stop backups here. Otherwise revert that commit on GitHub and check the repo's deploy keys, then back up again."
+  fi
   if git rev-parse -q --verify HEAD >/dev/null && ! git merge-base HEAD FETCH_HEAD >/dev/null 2>&1; then
+    # A rebuilt history naming another owner means backups moved: never take them back.
+    remote_owner="$(git show FETCH_HEAD:_tools/machine.txt 2>/dev/null | head -n1 | cut -d'|' -f1 || true)"
+    [ -z "$remote_owner" ] || [ "$remote_owner" = "$ME" ] \
+      || fail "On GitHub, these backups now belong to another computer. Stop backups on this Mac, or run setup.sh --take-over here if that computer is gone."
+    # Mixed reset: the files here, including this Mac's own _tools/ scripts, stay as they are and win.
     git reset -q FETCH_HEAD
     warn "The backup history on GitHub was trimmed; this copy now follows it."
   fi

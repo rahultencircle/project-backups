@@ -47,6 +47,7 @@ retire_others() {
 if [ "$REMOVE" = "1" ]; then
   unload "$PB_LABEL"
   rm -f "$PLIST"
+  retire_others   # a job from an earlier install would otherwise keep backing up every night
   # An empty time means backups are off: status stops warning and no update re-enables them.
   [ ! -f "$PB_CONFIG" ] || set_cfg SCHEDULE_TIME ""
   say "Daily backup schedule removed."

@@ -256,6 +256,17 @@ EOF
   [ "$(cat "$HOME/dotfiles/review.md")" = "shared /Users/olduser/y" ]
 }
 
+@test "paths to the project folder follow it to where it is restored" {
+  b="$PB_DIR/sample-project"
+  printf 'Docs in %s/docs. Notes in %s. Not %s2 or %s.old\n' "$PROJ" "$PROJ" "$PROJ" "$PROJ" > "$b/memory/MEMORY.md"
+  run bash "$PB_DIR/_tools/restore.sh" --mode test --project sample-project
+  echo "$output"
+  [ "$status" -eq 0 ]
+  new="$HOME/restore-test/sample-project"
+  enc="$(printf '%s' "$new" | sed 's/[^A-Za-z0-9]/-/g')"
+  [ "$(cat "$HOME/.claude/projects/$enc/memory/MEMORY.md")" = "Docs in $new/docs. Notes in $new. Not ${PROJ}2 or $PROJ.old" ]
+}
+
 @test "with no project under the old home folder, the old home is taken from global settings" {
   new_mac
   sed_i "s|^path=.*|path=/Volumes/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
@@ -350,6 +361,33 @@ EOF
   run bash "$PB_DIR/_tools/status.sh"
   [ "$status" -eq 2 ]
   [[ "$output" == *"STALE"* ]] || false
+}
+
+@test "status from the plugin offers a newer GitHub release, and only a real newer version" {
+  v="$(sed -n 's/^PB_VERSION="\(.*\)"$/\1/p' "$SCRIPTS/common.sh")"
+  PB_LATEST_VERSION="v99.0.0" run bash "$SCRIPTS/status.sh"
+  [[ "$output" == *"PLUGIN UPDATE AVAILABLE: project-backups 99.0.0 is out; this plugin is $v."* ]] || false
+  for bad in "v$v" "0.0.1" "" 'v1.0.0; rm -rf ~' "latest"; do
+    PB_LATEST_VERSION="$bad" run bash "$SCRIPTS/status.sh"
+    [[ "$output" != *"PLUGIN UPDATE"* ]] || false
+  done
+  # The nightly copy never looks.
+  PB_LATEST_VERSION="v99.0.0" run bash "$PB_DIR/_tools/status.sh"
+  [[ "$output" != *"PLUGIN UPDATE"* ]] || false
+}
+
+@test "setup with --no-schedule also stops a daily job that already runs" {
+  mkdir -p "$HOME/Library/LaunchAgents"
+  bash "$PB_DIR/_tools/schedule.sh" --time 21:00 >/dev/null
+  [ -f "$HOME/Library/LaunchAgents/com.claude-backups.plist" ]
+  # A job left by an earlier install that runs the same backup.sh is retired too.
+  cat > "$HOME/Library/LaunchAgents/com.example.old-backup.plist" <<EOF
+<plist><dict><key>ProgramArguments</key><array><string>/bin/bash</string><string>$PB_DIR/_tools/backup.sh</string></array></dict></plist>
+EOF
+  run_setup >/dev/null
+  [ ! -e "$HOME/Library/LaunchAgents/com.claude-backups.plist" ]
+  [ ! -e "$HOME/Library/LaunchAgents/com.example.old-backup.plist" ]
+  grep -q '^SCHEDULE_TIME=$' "$PB_DIR/_tools/config"
 }
 
 @test "status from the plugin offers an update only when the installed scripts are older" {

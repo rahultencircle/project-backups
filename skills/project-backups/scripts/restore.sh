@@ -209,14 +209,28 @@ dest_for() {
 OLD_HOME="$(sed -nE 's#^path=(/(Users|home)/[^/]+)/.*#\1#p' "$PB_DIR"/*/meta.txt 2>/dev/null | head -n1)"
 # No project under a home folder: fall back to the first home path in the global settings.
 [ -n "$OLD_HOME" ] || OLD_HOME="$(grep -oE '/(Users|home)/[^/"]+/' "$PB_DIR/_global/settings.json" 2>/dev/null | grep -v '^/Users/Shared/' | head -n1 | sed 's#/$##' || true)"
-rehome() {  # <file>: point paths under the old home folder at this one (keeps the file's permissions)
-  [ -n "$OLD_HOME" ] && [ "$OLD_HOME" != "$HOME" ] && [ -f "$1" ] || return 0
-  local from to
-  from="$(printf '%s/' "$OLD_HOME" | sed 's/[]\.*^$|[]/\\&/g')"; to="$(printf '%s/' "$HOME" | sed 's/[\&|]/\\&/g')"
-  LC_ALL=C sed "s|$from|$to|g" "$1" > "$1.tmp" && cat "$1.tmp" > "$1"; rm -f "$1.tmp"
+# While a project is restored, PROJ_FROM/PROJ_TO hold its old and new folder, so paths
+# to the project itself follow it (test mode, --to, a project that lived on another drive).
+PROJ_FROM=""; PROJ_TO=""
+esc_re() { printf '%s' "$1" | sed 's/[][\.*^$|(){}+?]/\\&/g'; }
+esc_to() { printf '%s' "$1" | sed 's/[\&]/\\&/g'; }
+D=$'\001'  # sed delimiter: a character no path holds
+rehome() {  # <file>: point old project and home-folder paths at this Mac's (keeps the file's permissions)
+  [ -f "$1" ] || return 0
+  local ex=()
+  # The project folder first: it is the more exact match. It must end where the name ends,
+  # so /Work/App changes but /Work/App2 and /Work/App.old don't; "in /Work/App." does.
+  [ -z "$PROJ_FROM" ] || [ "$PROJ_FROM" = "$PROJ_TO" ] \
+    || ex+=(-e "s$D$(esc_re "$PROJ_FROM")(/|[^A-Za-z0-9._-]|\.[^A-Za-z0-9_-]|\.\$|\$)$D$(esc_to "$PROJ_TO")\\1${D}g")
+  [ -z "$OLD_HOME" ] || [ "$OLD_HOME" = "$HOME" ] || ex+=(-e "s$D$(esc_re "$OLD_HOME/")$D$(esc_to "$HOME/")${D}g")
+  [ "${#ex[@]}" -gt 0 ] || return 0
+  LC_ALL=C sed -E "${ex[@]}" "$1" > "$1.tmp" && cat "$1.tmp" > "$1"; rm -f "$1.tmp"
 }
-rehome_text() {  # <file>: rehome only text files that mention the old home folder
-  if [ -n "$OLD_HOME" ] && [ -f "$1" ] && [ ! -L "$1" ] && LC_ALL=C grep -IqF "$OLD_HOME/" "$1"; then rehome "$1"; fi
+rehome_text() {  # <file>: rehome only text files that mention an old path
+  local pat=()
+  [ -z "$OLD_HOME" ] || pat+=(-e "$OLD_HOME/")
+  [ -z "$PROJ_FROM" ] || pat+=(-e "$PROJ_FROM")
+  if [ "${#pat[@]}" -gt 0 ] && [ -f "$1" ] && [ ! -L "$1" ] && LC_ALL=C grep -IqF "${pat[@]}" "$1"; then rehome "$1"; fi
 }
 copy_new() {  # <src dir> <dst dir>: copy without overwriting, then rehome the text files it added
   local f list
@@ -238,6 +252,7 @@ restore_one() {
   fi
   mkdir -p "$dest"
   "$RSYNC" -a "$src/project/" "$dest/"
+  PROJ_FROM="$old"; PROJ_TO="$dest"
   # Only Claude's own files: CLAUDE.md and .claude/ (agents, commands, rules). Code is left as is.
   while IFS= read -r n; do rehome_text "$n"; done < <(find "$dest/CLAUDE.md" "$dest/.claude" -type f 2>/dev/null)
   say "    files copied"
@@ -280,6 +295,7 @@ restore_one() {
     done < "$src/repos.txt"
   fi
   SUMMARY+=("$slug -> $dest")
+  PROJ_FROM=""; PROJ_TO=""
 }
 
 for s in "${SLUGS[@]}"; do restore_one "$s"; done

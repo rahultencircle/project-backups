@@ -121,7 +121,9 @@ Use the slash commands above, or say these in Claude Code:
 - **One computer at a time.** The repo records which Mac backs up. A second Mac is refused until you hand over, so a test restore can never start pushing.
 - **Restore is read-only.** It never pushes, never touches deploy keys and never overwrites a file. MCP servers come back with their secrets left blank; you fill them from your password manager into one local file, so a token never passes through the repo or the chat.
 - **A stuck network can't stop backups for good.** The connection to GitHub gives up after about 30 seconds, so one bad night fails one run.
+- **GitHub can't change what runs on your Mac.** The nightly job refuses changes to its scripts, job template, config or scan allow list that were made on GitHub rather than on your Mac, so a leaked or forgotten deploy key can't make it run new code.
 - **Failures are not silent.** A failed backup shows a macOS notification and is reported by `/backup-status`.
+- **Update check.** Besides the privacy check on every backup, `/backup` and `/backup-status` also ask GitHub's public API for the latest release number. Nothing about your backup is sent, and nothing installs without your yes.
 
 Turn on two-factor sign-in for the GitHub account that holds the backup: the repo has your project notes.
 
@@ -161,7 +163,7 @@ Restore handles it. Projects go under your new home folder, their memory is plac
 
 ### Do paths inside scheduled tasks and memory notes survive a restore?
 
-Yes, including on a Mac with a different username. Task prompts, memory notes, CLAUDE.md files, agents, skills, rules and hook scripts often hold full paths like `/Users/old/Work/...`. Restore rewrites those to your new home folder in every file it adds. Paths outside your home folder are left as they are, so check those by hand.
+Yes, including on a Mac with a different username. Task prompts, memory notes, CLAUDE.md files, agents, skills, rules and hook scripts often hold full paths like `/Users/old/Work/...`. Restore rewrites those to your new home folder in every file it adds. Paths to a project's own folder follow the project wherever it is restored: test mode, another folder, or a project that lived on an external drive. System paths such as `/opt/homebrew/bin` are the same on every Mac, so they stay as they are. Any other path outside your home folder, like a second external drive, is left for you to check.
 
 ### Should I test a restore before I need it?
 
@@ -210,6 +212,15 @@ Say "set up backups". It finds `~/claude-backups` and upgrades in place: your re
 ### Does it work on Linux or Windows?
 
 Not yet. The scripts use launchd and macOS paths.
+
+## Stay up to date
+
+Fixes reach you in two steps:
+
+1. **The plugin.** Claude Code updates plugins from community marketplaces only if you turn it on: run `/plugin`, open **Marketplaces**, pick **project-backups** and turn on auto-update. Without it, `/backup` and `/backup-status` tell you when a newer release is out and offer to update.
+2. **The nightly scripts.** The scheduled job runs its own copy in `~/claude-backups/_tools/`. When the plugin is newer, `/backup` and `/backup-status` offer to update that copy. Your schedule, keep setting and project list stay as they are.
+
+To check by hand: `/backup-status`, or `claude plugin update project-backups@project-backups`.
 
 ## Troubleshooting
 

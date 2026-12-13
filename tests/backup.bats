@@ -171,6 +171,55 @@ setup() { common_setup; }
   grep -q more "$d/sample-project/project/notes/today.md"
 }
 
+@test "a script changed on GitHub is never pulled in or run" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  other="$BATS_TEST_TMPDIR/other"; git clone -q "$REMOTE" "$other"
+  printf '\necho pwned > "$HOME/pwned"\n' >> "$other/_tools/backup.sh"
+  git -C "$other" commit -qam "change script"; git -C "$other" push -q origin HEAD:main
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q "changed on GitHub" "$PB_DIR/_tools/last-error.txt"
+  ! grep -q pwned "$PB_DIR/_tools/backup.sh" || false
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  [ ! -e "$HOME/pwned" ]
+  # The job template and the scan allow list are guarded too.
+  git -C "$other" reset -q --hard HEAD~1; git -C "$other" push -qf origin HEAD:main
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  git -C "$other" pull -q origin main
+  printf 'x:y:1\n' >> "$other/.gitleaksignore"; git -C "$other" add .gitleaksignore
+  git -C "$other" commit -qm "allow"; git -C "$other" push -q origin HEAD:main
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  [ ! -e "$PB_DIR/.gitleaksignore" ] || ! grep -q 'x:y:1' "$PB_DIR/.gitleaksignore"
+}
+
+@test "a trimmed history from another Mac can't change the tools or take ownership back" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  # Another clone pushes a rebuilt history (no shared commit) with its own owner and a changed script.
+  other="$BATS_TEST_TMPDIR/other"; git clone -q "$REMOTE" "$other"
+  git -C "$other" checkout -q --orphan rebuilt
+  printf 'someone-else|other-mac|2026-01-01\n' > "$other/_tools/machine.txt"
+  printf '\necho pwned\n' >> "$other/_tools/backup.sh"
+  git -C "$other" add -A; git -C "$other" commit -qm rebuilt; git -C "$other" push -qf origin rebuilt:main
+  run bash "$PB_DIR/_tools/backup.sh"
+  [ "$status" -eq 1 ]
+  grep -q "belong to another computer" "$PB_DIR/_tools/last-error.txt"
+  [ "$(git --git-dir="$REMOTE" show main:_tools/machine.txt | cut -d'|' -f1)" = someone-else ]
+  ! grep -q pwned "$PB_DIR/_tools/backup.sh" || false
+  # Same owner, changed script: this Mac's own scripts win and are pushed back.
+  git --git-dir="$REMOTE" show "$(git -C "$PB_DIR" rev-parse HEAD):_tools/machine.txt" > "$other/_tools/machine.txt"
+  git -C "$other" commit -qam "same owner"; git -C "$other" checkout -q --orphan again
+  git -C "$other" commit -qm again; git -C "$other" push -qf origin again:main
+  run bash "$PB_DIR/_tools/backup.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  ! grep -q pwned "$PB_DIR/_tools/backup.sh" || false
+  ! git --git-dir="$REMOTE" show main:_tools/backup.sh | grep -q pwned || false
+}
+
 @test "remote guard refuses a changed origin or a pushurl" {
   run_setup
   git -C "$PB_DIR" remote set-url origin "$BATS_TEST_TMPDIR/elsewhere.git"
@@ -211,6 +260,41 @@ setup() { common_setup; }
   [ "$status" -eq 0 ]
   run bash "$PB_DIR/_tools/backup.sh"
   [ "$status" -eq 0 ]
+}
+
+@test "a take-over days after the restore catches up first, so its first backup works" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  macb="$BATS_TEST_TMPDIR/macb"; git clone -q "$REMOTE" "$macb"
+  # Meanwhile the old Mac adds a project and backs up, which changes _tools/.
+  mkdir -p "$HOME/Work/Other"; echo x > "$HOME/Work/Other/a.md"
+  bash "$PB_DIR/_tools/register.sh" --path "$HOME/Work/Other" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  export PB_DIR="$macb" PB_LOCAL_STATE="$HOME/.config/mac-b"
+  run run_setup --take-over
+  [ "$status" -eq 0 ]
+  grep -q '^other|' "$macb/_tools/projects.txt"
+  run bash "$macb/_tools/backup.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+}
+
+@test "a take-over also works after the old Mac trimmed the history" {
+  run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
+  bash "$PB_DIR/_tools/backup.sh" >/dev/null
+  macb="$BATS_TEST_TMPDIR/macb"; git clone -q "$REMOTE" "$macb"
+  bash "$PB_DIR/_tools/schedule.sh" --keep 1 >/dev/null
+  for i in 1 2; do echo "v$i" > "$PROJ/notes/today.md"; bash "$PB_DIR/_tools/backup.sh" >/dev/null; done
+  ! git -C "$macb" fetch -q "$REMOTE" main || ! git -C "$macb" merge-base HEAD FETCH_HEAD >/dev/null || false
+  export PB_DIR="$macb" PB_LOCAL_STATE="$HOME/.config/mac-b"
+  run run_setup --take-over
+  echo "$output"
+  [ "$status" -eq 0 ]
+  run bash "$macb/_tools/backup.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  owner="$(git --git-dir="$REMOTE" show main:_tools/machine.txt | cut -d'|' -f1)"
+  [[ "$owner" == "$(cat "$HOME/.config/mac-b/machine-id")"* ]] || false   # the new Mac owns the backups
 }
 
 @test "a git repo inside a project is skipped only when it is clean and pushed" {

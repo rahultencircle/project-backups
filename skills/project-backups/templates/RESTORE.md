@@ -1,6 +1,6 @@
 # Restore from this backup
 
-This rebuilds your Claude Code setup on another Mac: projects, their Claude memory, and (if you want) your agents, skills, commands, hooks, scheduled tasks, settings and MCP servers. It never overwrites files and never pushes to GitHub.
+This rebuilds your Claude Code setup on another Mac: projects, their Claude memory, and (if you want) your rules, agents, skills, commands, hooks, scheduled tasks, settings and MCP servers. It never overwrites files and never pushes to GitHub.
 
 ## The easy way
 
@@ -42,6 +42,8 @@ Do this only once the old Mac is gone or its backups are off, because two comput
 ```bash
 bash ~/claude-backups/_tools/setup.sh --user {{GITHUB_USER}} --time 20:00 --take-over
 ```
+
+If you back up only by hand, use `--no-schedule` instead of `--time 20:00`.
 
 Then delete the old Mac's deploy key on GitHub: this repo's **Settings > Deploy keys**.
 

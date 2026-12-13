@@ -12,11 +12,19 @@ rc=0
 now="$(date +%s)"
 owner_here=0
 [ -f "$PB_TOOLS/machine.txt" ] && [ "$(cut -d'|' -f1 "$PB_TOOLS/machine.txt")" = "$(machine_id)" ] && owner_here=1
+newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" = "$1" ]; }  # is $1 newer than $2
+# Run from the plugin: say when GitHub has a newer release. Offline or rate-limited stays silent.
+if [ "$SCRIPT_DIR" != "$PB_TOOLS" ]; then
+  latest="${PB_LATEST_VERSION-$(curl -fsS --max-time 5 "https://api.github.com/repos/${PB_HOMEPAGE#https://github.com/}/releases/latest" 2>/dev/null | jq -r '.tag_name // empty' 2>/dev/null || true)}"
+  latest="${latest#v}"
+  if grep -Eq '^[0-9]+(\.[0-9]+){1,3}$' <<< "$latest" && newer "$latest" "$PB_VERSION"; then
+    say "PLUGIN UPDATE AVAILABLE: project-backups $latest is out; this plugin is $PB_VERSION."
+  fi
+fi
 # Run from the plugin (not the installed copy): say when the installed scripts are older.
 # Only on the Mac that owns the backups: updating re-runs setup, which adds a push key.
 inst="$(cfg VERSION)"
-if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ "$owner_here" = "1" ] && [ -n "$inst" ] && [ "$inst" != "$PB_VERSION" ] \
-   && [ "$(printf '%s\n%s\n' "$inst" "$PB_VERSION" | sort -V | tail -n1)" = "$PB_VERSION" ]; then
+if [ "$SCRIPT_DIR" != "$PB_TOOLS" ] && [ "$owner_here" = "1" ] && [ -n "$inst" ] && newer "$PB_VERSION" "$inst"; then
   say "UPDATE AVAILABLE: the nightly backup scripts are version $inst; this plugin is $PB_VERSION."
 fi
 say "Backup repo:  $REMOTE_URL"

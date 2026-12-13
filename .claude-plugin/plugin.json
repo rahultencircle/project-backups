@@ -1,6 +1,6 @@
 {
   "name": "project-backups",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "description": "Daily backup of your Claude Code projects, memory and setup to your own private GitHub repo, and a guided restore that rebuilds the same setup on another Mac.",
   "author": {
     "name": "rahultencircle"
