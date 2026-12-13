@@ -2,8 +2,9 @@
 # project-backups setup. Safe to re-run: every step checks before it acts.
 #
 # Usage:
-#   setup.sh --user <github-username> --time HH:MM [--take-over] [--no-schedule] [--keep N|all]
+#   setup.sh --user <github-username> --time HH:MM [--take-over] [--no-schedule] [--keep N|all] [--repo <name>]
 #   Without --keep, an existing install keeps its setting (none means every backup).
+#   --repo: a second Mac with other projects backs up to its own repo (default claude-backups).
 #
 # Exit codes: 0 done, 1 error, 3 a person needs to do something, then re-run.
 set -euo pipefail
@@ -12,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-GITHUB_USER=""; SCHEDULE_TIME=""; REPO_NAME="claude-backups"
+GITHUB_USER=""; SCHEDULE_TIME=""; REPO_NAME=""
 TAKE_OVER=0; NO_SCHEDULE=0; LOCAL_REMOTE=""; KEEP=""; KEEP_SET=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -21,13 +22,31 @@ while [ $# -gt 0 ]; do
     --take-over) TAKE_OVER=1; shift ;;
     --no-schedule) NO_SCHEDULE=1; shift ;;
     --keep) KEEP="${2:-}"; KEEP_SET=1; shift 2 ;;
+    --repo) REPO_NAME="${2:-}"; [ -n "$REPO_NAME" ] || die "--repo needs a name"; shift 2 ;;
     --local-remote) LOCAL_REMOTE="${2:-}"; shift 2 ;;   # tests/offline only
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
 done
 
 valid_github_user "$GITHUB_USER" || die "--user must be a GitHub username (got '$GITHUB_USER')"
+# Without --repo, keep the repo this install already uses, so an update never switches repos.
+[ -n "$REPO_NAME" ] || REPO_NAME="$(cfg REPO_NAME)"; REPO_NAME="${REPO_NAME:-claude-backups}"
+valid_repo "$REPO_NAME" || die "--repo must be a GitHub repo name: letters, digits, '.', '_' or '-' (got '$REPO_NAME')"
+not_owner() {  # another computer backs up into this repo
+  need_action "This backup repo belongs to another computer ($1). Two computers must never back up the same repo. If this Mac has different projects, back it up to its own repo with --repo <new name>. If that computer is gone or its backups are switched off, re-run with --take-over."
+}
+# The folder may hold another Mac's backups (a restore copy). Say so before touching GitHub.
+if [ -d "$PB_DIR/.git" ]; then
+  got="$(git -C "$PB_DIR" ls-remote --get-url origin 2>/dev/null || true)"
+  case "$got" in
+    */"$REPO_NAME"|*/"$REPO_NAME".git|*:"$GITHUB_USER/$REPO_NAME".git|"${LOCAL_REMOTE:-/nonexistent}") ;;
+    *) need_action "$PB_DIR holds a different backup repo ($got). To back up this Mac to its own repo, move that folder aside first, for example: mv \"$PB_DIR\" \"$PB_DIR-other-mac\". Then run setup again. Nothing was changed." ;;
+  esac
+  if [ -f "$PB_TOOLS/machine.txt" ] && [ "$TAKE_OVER" != "1" ] && [ "$(head -n1 "$PB_TOOLS/machine.txt" | cut -d'|' -f1)" != "$(machine_id)" ]; then
+    not_owner "$(cut -d'|' -f2 "$PB_TOOLS/machine.txt")"
+  fi
+fi
 SCHEDULE_TIME="${SCHEDULE_TIME:-20:00}"
 valid_time "$SCHEDULE_TIME" || die "--time must be HH:MM in 24-hour time (got '$SCHEDULE_TIME')"
 if [ "$KEEP_SET" = "1" ]; then
@@ -62,8 +81,9 @@ fi
 say "Tools OK (rsync: $RSYNC)."
 
 # ---- 2. GitHub repo, deploy key, SSH alias ----
-KEY="$HOME/.ssh/claude_backups"
-HOST_ALIAS="github-backups"
+# GitHub allows a deploy key on one repo only, so a second repo gets its own key and SSH alias.
+if [ "$REPO_NAME" = "claude-backups" ]; then KEY="$HOME/.ssh/claude_backups"; HOST_ALIAS="github-backups"
+else KEY="$HOME/.ssh/$(printf '%s' "$REPO_NAME" | tr '.-' '__')"; HOST_ALIAS="github-$REPO_NAME"; fi
 if [ -n "$LOCAL_REMOTE" ]; then
   [ "${PB_ALLOW_LOCAL_REMOTE:-0}" = "1" ] || die "--local-remote needs PB_ALLOW_LOCAL_REMOTE=1 (tests only)"
   REMOTE_URL="$LOCAL_REMOTE"
@@ -102,6 +122,11 @@ else
       fi
       vis="$(gh repo view "$GITHUB_USER/$REPO_NAME" --json visibility -q .visibility)"
       [ "$vis" = "PRIVATE" ] || die "$GITHUB_USER/$REPO_NAME is $vis, not PRIVATE. Stopping."
+      # Check the owner before adding a key: a second Mac must not get write access to the first Mac's repo.
+      owner_gh="$(gh api "repos/$GITHUB_USER/$REPO_NAME/contents/_tools/machine.txt" --jq .content 2>/dev/null | base64 --decode 2>/dev/null | head -n1 || true)"
+      if [ -n "$owner_gh" ] && [ "$TAKE_OVER" != "1" ] && [ "${owner_gh%%|*}" != "$(machine_id)" ]; then
+        not_owner "$(printf '%s' "$owner_gh" | cut -d'|' -f2)"
+      fi
 
       mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"
       if [ ! -f "$KEY" ]; then
@@ -217,7 +242,7 @@ HOSTNAME_S="$(hostname -s 2>/dev/null || hostname)"
 if [ -f "$PB_TOOLS/machine.txt" ]; then
   owner="$(head -n1 "$PB_TOOLS/machine.txt" | cut -d'|' -f1)"
   if [ "$owner" != "$ME" ] && [ "$TAKE_OVER" != "1" ]; then
-    need_action "This backup repo belongs to another computer ($(cut -d'|' -f2 "$PB_TOOLS/machine.txt")). Two computers must never back up the same repo. If that computer is gone or its backups are switched off, re-run with --take-over."
+    not_owner "$(cut -d'|' -f2 "$PB_TOOLS/machine.txt")"
   fi
 fi
 printf '%s|%s|%s\n' "$ME" "$HOSTNAME_S" "$(date '+%Y-%m-%d')" > "$PB_TOOLS/machine.txt"

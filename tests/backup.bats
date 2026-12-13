@@ -297,6 +297,22 @@ setup() { common_setup; }
   [[ "$owner" == "$(cat "$HOME/.config/mac-b/machine-id")"* ]] || false   # the new Mac owns the backups
 }
 
+@test "a second Mac can back up to its own repo, and the repo name sticks" {
+  run_setup --repo claude-backups-studio
+  grep -q '^REPO_NAME=claude-backups-studio$' "$PB_DIR/_tools/config"
+  grep -q 'test-user/claude-backups-studio' "$PB_DIR/RESTORE.md"
+  run_setup >/dev/null   # the update card runs setup without --repo
+  grep -q '^REPO_NAME=claude-backups-studio$' "$PB_DIR/_tools/config"
+  run run_setup --repo 'bad name;x'
+  [ "$status" -eq 1 ]
+  # A folder that holds another repo (another Mac's backups) stops before anything changes.
+  git -C "$PB_DIR" remote set-url origin "git@github.com:test-user/claude-backups.git"
+  run run_setup --repo claude-backups-studio
+  [ "$status" -eq 3 ]
+  [[ "$output" == *"holds a different backup repo"* ]] || false
+  [[ "$output" == *"move that folder aside"* ]] || false
+}
+
 @test "a git repo inside a project is skipped only when it is clean and pushed" {
   run_setup; bash "$PB_DIR/_tools/register.sh" --path "$PROJ" >/dev/null
   mk_repo() {  # <folder> [with-remote]

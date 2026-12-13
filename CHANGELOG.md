@@ -2,6 +2,12 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.20] - 2026-12-13
+
+- Two Macs with different projects can now each back up to their own private repo. Setup takes `--repo <name>` (default `claude-backups`) and remembers it, so an update never switches repos. When setup finds another Mac's repo, the skill offers "Back up this Mac to its own repo". Restore asks which Mac's backups to bring back (`restore.sh --clone <account> --repo <name>`).
+- Security: setup now checks who owns a repo before adding this Mac's deploy key, so a second Mac never gets write access to the first Mac's backups. Each repo gets its own key, since GitHub allows a deploy key on one repo only.
+- Setup stops early, before changing anything, when `~/claude-backups` holds another Mac's copy, and says how to move it aside.
+
 ## [0.1.19] - 2026-12-13
 
 - Restore now also points paths to a project's own folder at where the project was restored: test mode (`~/restore-test/`), another folder, or a project that lived on an external drive. Memory notes, CLAUDE.md and project settings follow the project. Similar names such as `App2` or `App.old` are left alone.

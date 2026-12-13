@@ -34,7 +34,7 @@ project-backups keeps a clean, versioned copy you can read on GitHub, and a rest
 - **Lost or broken laptop:** everything up to the last backup is in your private repo, ready for `/restore` on any Mac.
 - **Different username on the new Mac:** paths under the old home folder are rewritten, including inside memory notes and scheduled task prompts.
 - **Try a restore before you need it:** test mode restores projects into `~/restore-test/` and never overwrites anything, so you can check scheduled tasks and memory first.
-- **A second Mac:** restore there to work on the same projects. Only one Mac backs up at a time, so work on the other one is not backed up until you hand over with `--take-over`.
+- **A second Mac:** restore there to work on the same projects. Only one Mac backs up at a time, so work on the other one is not backed up until you hand over with `--take-over`. To back up both Macs, give the second one its own repo (see "Can two Macs back up different projects?").
 - **Moved a project folder:** the backup reports it missing; run `/backup` and Claude asks where it went and offers to move its memory to the new path.
 
 ## Quick start
@@ -115,7 +115,7 @@ Use the slash commands above, or say these in Claude Code:
 ## Security model
 
 - **Private repo, checked every time.** Before each push the script checks, without signing in, that GitHub does not show the repo publicly. If the repo is public, or the check can't tell, nothing is pushed.
-- **A key that can only touch this one repo.** Pushes use a dedicated SSH deploy key (`~/.ssh/claude_backups`, host alias `github-backups`). Your GitHub sign-in is used only during setup, to create the repo and add the key. The nightly job never uses it.
+- **A key that can only touch this one repo.** Pushes use a dedicated SSH deploy key (`~/.ssh/claude_backups`, host alias `github-backups`; a second repo gets its own key, since GitHub allows a deploy key on one repo only). Your GitHub sign-in is used only during setup, to create the repo and add the key. The nightly job never uses it.
 - **Secrets are removed before anything is saved.** Files like `.env` and keys are excluded. In JSON config, values under `env` and `headers`, keys named like `token`, `password` or `api_key`, URLs with credentials or query strings, arguments after flags like `--api-key`, and strings that look like known token formats are replaced with `REDACTED`. Key names stay, so restore knows what to ask for.
 - **A secret scanner has the last word, twice.** [gitleaks](https://github.com/gitleaks/gitleaks) scans every commit before it is made, and scans the backup again before a restore puts anything back. A finding stops the run and is reported by file, line and rule, never by value. An exception is only added when you say it is not a secret.
 - **One computer at a time.** The repo records which Mac backs up. A second Mac is refused until you hand over, so a test restore can never start pushing.
@@ -168,6 +168,10 @@ Yes, including on a Mac with a different username. Task prompts, memory notes, C
 ### Should I test a restore before I need it?
 
 Yes. Run `/restore` and choose test mode. It restores into `~/restore-test/`, never overwrites anything, and leaves your old Mac in charge of backups. Open a restored project and check that memory, scheduled tasks and MCP servers look right.
+
+### Can two Macs back up different projects?
+
+Yes. Each Mac backs up to its own private repo: the second one uses a name like `claude-backups-studio` (`setup.sh --repo claude-backups-studio`, or pick "Back up this Mac to its own repo" when setup finds the other Mac's repo). Both keep backing up, and restore asks which Mac's backups to bring back. One repo still has only one Mac writing to it.
 
 ### Will I know if a backup fails?
 
