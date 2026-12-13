@@ -4,7 +4,7 @@
 #
 #   restore.sh --list                                  projects in the backup
 #   restore.sh --mode test|real (--all | --project <slug> [--project <slug>...])
-#              [--global] [--install-plugins] [--brew] [--to <folder>] [--clone <github-user>]
+#              [--global] [--install-plugins] [--brew] [--to <folder>] [--clone <github-user> [--repo <name>]]
 #              [--allow-findings]   restore even if the secret scan finds something
 #   restore.sh --apply-secrets                         after filling the secrets file
 #
@@ -20,7 +20,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Claude Code and Homebrew tools may not be on PATH in every shell.
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
-ALLOW_FINDINGS=0; MODE=""; ALL=0; TO=""; GLOBAL=0; PLUGINS=0; BREWB=0; CLONE_USER=""; LIST=0; APPLY=0
+ALLOW_FINDINGS=0; MODE=""; ALL=0; TO=""; GLOBAL=0; PLUGINS=0; BREWB=0; CLONE_USER=""; CLONE_REPO="claude-backups"; LIST=0; APPLY=0
 SLUGS=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -32,6 +32,7 @@ while [ $# -gt 0 ]; do
     --install-plugins) PLUGINS=1; shift ;;
     --brew) BREWB=1; shift ;;
     --clone) CLONE_USER="${2:-}"; shift 2 ;;
+    --repo) CLONE_REPO="${2:-}"; shift 2 ;;
     --list) LIST=1; shift ;;
     --apply-secrets) APPLY=1; shift ;;
     --allow-findings) ALLOW_FINDINGS=1; shift ;;
@@ -119,9 +120,10 @@ fi
 if [ ! -d "$PB_DIR/.git" ]; then
   [ -n "$CLONE_USER" ] || need_action "The backup isn't on this computer yet. Re-run with --clone <github-username>."
   valid_github_user "$CLONE_USER" || die "Bad GitHub username"
+  valid_repo_name "$CLONE_REPO" || die "Bad repo name"
   require_gh_account "$CLONE_USER"
   say "Downloading your backup ..."
-  gh repo clone "$CLONE_USER/claude-backups" "$PB_DIR" -- -q
+  gh repo clone "$CLONE_USER/$CLONE_REPO" "$PB_DIR" -- -q
 fi
 BREW_PREFIX="$(cfg BREW_PREFIX)"
 if is_macos && [ -z "$BREW_PREFIX" ]; then BREW_PREFIX="$(brew --prefix 2>/dev/null || true)"; fi

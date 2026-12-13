@@ -2,7 +2,7 @@
 # shellcheck disable=SC2034  # variables here are used by the scripts that source this file
 # Shared helpers for project-backups. Sourced by the other scripts; not run directly.
 
-PB_VERSION="0.1.19"
+PB_VERSION="0.1.20"
 # Set to the public repo URL when publishing.
 PB_HOMEPAGE="https://github.com/rahultencircle/project-backups"
 PB_DIR="${PB_DIR:-$HOME/claude-backups}"
@@ -106,6 +106,9 @@ slugify() {
 }
 
 valid_github_user() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$'; }
+
+# GitHub repo names: letters, digits, dot, dash, underscore; no leading dot or dash.
+valid_repo_name() { printf '%s' "$1" | grep -Eq '^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$'; }
 
 valid_time() { printf '%s' "$1" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$'; }
 

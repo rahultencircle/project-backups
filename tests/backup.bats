@@ -32,6 +32,19 @@ setup() { common_setup; }
   [ "$status" -eq 0 ]
 }
 
+@test "--repo names the backup repo, a re-run keeps it, and a bad name is refused" {
+  run run_setup --repo "bad name"
+  [ "$status" -eq 1 ] && [[ "$output" == *"--repo"* ]]
+  run run_setup --repo claude-backups-studio
+  [ "$status" -eq 0 ]
+  grep -q '^REPO_NAME=claude-backups-studio$' "$PB_DIR/_tools/config"
+  grep -q 'test-user/claude-backups-studio' "$PB_DIR/RESTORE.md"
+  # Re-running without --repo must not fall back to the default name.
+  run run_setup
+  [ "$status" -eq 0 ]
+  grep -q '^REPO_NAME=claude-backups-studio$' "$PB_DIR/_tools/config"
+}
+
 @test "backup pushes project files, memory and global setup, without secrets" {
   run_setup
   run bash "$PB_DIR/_tools/register.sh" --path "$PROJ"

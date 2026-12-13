@@ -2,6 +2,10 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.20] - 2026-12-13
+
+- Two Macs can now each back up to their own repo. `setup.sh --repo <name>` picks the repo name (default `claude-backups`); a re-run without it keeps the repo the install already uses. `restore.sh --clone <account> --repo <name>` restores from a repo with another name.
+
 ## [0.1.19] - 2026-12-13
 
 - Restore now also points paths to a project's own folder at where the project was restored: test mode (`~/restore-test/`), another folder, or a project that lived on an external drive. Memory notes, CLAUDE.md and project settings follow the project. Similar names such as `App2` or `App.old` are left alone.

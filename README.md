@@ -34,7 +34,7 @@ project-backups keeps a clean, versioned copy you can read on GitHub, and a rest
 - **Lost or broken laptop:** everything up to the last backup is in your private repo, ready for `/restore` on any Mac.
 - **Different username on the new Mac:** paths under the old home folder are rewritten, including inside memory notes and scheduled task prompts.
 - **Try a restore before you need it:** test mode restores projects into `~/restore-test/` and never overwrites anything, so you can check scheduled tasks and memory first.
-- **A second Mac:** restore there to work on the same projects. Only one Mac backs up at a time, so work on the other one is not backed up until you hand over with `--take-over`.
+- **A second Mac:** restore there to work on the same projects. Only one Mac backs up at a time, so work on the other one is not backed up until you hand over with `--take-over`. To back up both Macs, give the second its own repo: `setup.sh --user <account> --time HH:MM --repo claude-backups-<name>`.
 - **Moved a project folder:** the backup reports it missing; run `/backup` and Claude asks where it went and offers to move its memory to the new path.
 
 ## Quick start

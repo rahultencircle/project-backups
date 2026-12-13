@@ -2,8 +2,9 @@
 # project-backups setup. Safe to re-run: every step checks before it acts.
 #
 # Usage:
-#   setup.sh --user <github-username> --time HH:MM [--take-over] [--no-schedule] [--keep N|all]
+#   setup.sh --user <github-username> --time HH:MM [--repo <name>] [--take-over] [--no-schedule] [--keep N|all]
 #   Without --keep, an existing install keeps its setting (none means every backup).
+#   --repo: the backup repo's name (default claude-backups). Give each Mac that backs up its own.
 #
 # Exit codes: 0 done, 1 error, 3 a person needs to do something, then re-run.
 set -euo pipefail
@@ -12,22 +13,27 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=common.sh
 . "$SCRIPT_DIR/common.sh"
 
-GITHUB_USER=""; SCHEDULE_TIME=""; REPO_NAME="claude-backups"
+GITHUB_USER=""; SCHEDULE_TIME=""; REPO_NAME=""
 TAKE_OVER=0; NO_SCHEDULE=0; LOCAL_REMOTE=""; KEEP=""; KEEP_SET=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --user) GITHUB_USER="${2:-}"; shift 2 ;;
     --time) SCHEDULE_TIME="${2:-}"; shift 2 ;;
+    --repo) REPO_NAME="${2:-}"; [ -n "$REPO_NAME" ] || die "--repo needs a name"; shift 2 ;;
     --take-over) TAKE_OVER=1; shift ;;
     --no-schedule) NO_SCHEDULE=1; shift ;;
     --keep) KEEP="${2:-}"; KEEP_SET=1; shift 2 ;;
     --local-remote) LOCAL_REMOTE="${2:-}"; shift 2 ;;   # tests/offline only
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) die "Unknown option: $1" ;;
   esac
 done
 
 valid_github_user "$GITHUB_USER" || die "--user must be a GitHub username (got '$GITHUB_USER')"
+# Without --repo, an existing install keeps its repo; a first setup uses claude-backups.
+[ -n "$REPO_NAME" ] || REPO_NAME="$(cfg REPO_NAME)"
+REPO_NAME="${REPO_NAME:-claude-backups}"
+valid_repo_name "$REPO_NAME" || die "--repo must be a GitHub repo name (got '$REPO_NAME')"
 SCHEDULE_TIME="${SCHEDULE_TIME:-20:00}"
 valid_time "$SCHEDULE_TIME" || die "--time must be HH:MM in 24-hour time (got '$SCHEDULE_TIME')"
 if [ "$KEEP_SET" = "1" ]; then
@@ -150,7 +156,7 @@ if [ -d "$PB_DIR/.git" ]; then
       # A restore cloned it over HTTPS; backups push through the deploy key instead.
       git -C "$PB_DIR" remote set-url origin "$REMOTE_URL"
       say "Switched the backup repo to push through the backup key." ;;
-    *) die "$PB_DIR exists but its origin is '$got', not '$REMOTE_URL'." ;;
+    *) die "$PB_DIR exists but its origin is '$got', not '$REMOTE_URL'. If it is a copy of another Mac's backup, move that folder aside and re-run." ;;
   esac
 elif [ -e "$PB_DIR" ]; then
   die "$PB_DIR exists and is not a git repo. Move it aside and re-run."
