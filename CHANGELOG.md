@@ -2,6 +2,11 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org).
 
+## [0.1.21] - 2026-12-13
+
+- Restoring another Mac's backups next to this Mac's own (a separate source folder) no longer offers to take over backups, which would have replaced this Mac's scripts with that repo's copies.
+- Restore finds every backup repo on accounts with more than 30 repos.
+
 ## [0.1.20] - 2026-12-13
 
 - Two Macs with different projects can now each back up to their own private repo. Setup takes `--repo <name>` (default `claude-backups`) and remembers it, so an update never switches repos. When setup finds another Mac's repo, the skill offers "Back up this Mac to its own repo". Restore asks which Mac's backups to bring back (`restore.sh --clone <account> --repo <name>`).

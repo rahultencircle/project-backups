@@ -392,7 +392,8 @@ else
 fi
 say "    open Claude Code in each restored folder and run /mcp to sign in to any OAuth servers"
 say "    old conversation history does not carry over; RESUME.md in each project replaces it"
-if [ "$MODE" = "real" ]; then
+# Only from the usual folder: a separate source folder is another Mac's repo, restored next to this Mac's own backups.
+if [ "$MODE" = "real" ] && [ "$PB_DIR" = "$HOME/claude-backups" ]; then
   say "    to make THIS Mac the one that backs up (only once the old Mac has stopped):"
   say "      bash \"$PB_TOOLS/setup.sh\" --user <github-username> --time HH:MM --take-over"
   say "      then delete the old Mac's deploy key on GitHub (repo Settings > Deploy keys)"

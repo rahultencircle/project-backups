@@ -267,6 +267,14 @@ EOF
   [ "$(cat "$HOME/.claude/projects/$enc/memory/MEMORY.md")" = "Docs in $new/docs. Notes in $new. Not ${PROJ}2 or $PROJ.old" ]
 }
 
+@test "restoring another Mac's repo from a separate folder never offers a take-over" {
+  src="$HOME/restore-source-other"; git clone -q "$REMOTE" "$src"
+  run env PB_DIR="$src" bash "$src/_tools/restore.sh" --mode real --project sample-project --to "$HOME/elsewhere"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"--take-over"* ]] || false
+}
+
 @test "with no project under the old home folder, the old home is taken from global settings" {
   new_mac
   sed_i "s|^path=.*|path=/Volumes/Work/Sample Project|" "$PB_DIR/sample-project/meta.txt"
